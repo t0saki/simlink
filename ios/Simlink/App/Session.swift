@@ -39,6 +39,14 @@ final class Session {
 
     /// token 被网关拒绝时调用一次。由 `AppModel` 设置。
     @ObservationIgnored var onUnauthorized: (@MainActor () -> Void)?
+    /// 图标角标该显示的数变了时调用。网关推送只在来消息时带 badge，读掉之后要靠这里把角标降下来。
+    @ObservationIgnored var onBadgeCountChange: (@MainActor (Int) -> Void)? {
+        didSet { lastBadgeCount = nil; updateBadge() }
+    }
+    @ObservationIgnored private var lastBadgeCount: Int?
+    /// 两个计数都从库里读到过才算数：否则会先把推送设好的角标清成 0。
+    @ObservationIgnored private var didLoadUnreadCount = false
+    @ObservationIgnored private var didLoadMissedCount = false
 
     @ObservationIgnored private var observers: [Task<Void, Never>] = []
     @ObservationIgnored private let modem = ModemAvailability()
@@ -51,7 +59,8 @@ final class Session {
     // MARK: - 创建
 
     /// 打开文件库并创建会话。库打不开时退回内存库（只丢离线缓存，功能照常）。
-    static func open(credentials: Credentials) -> Session {
+    /// - Parameter systemUI: 真机上是全进程共用的 CallKit 适配器，模拟器上是 app 内界面。
+    static func open(credentials: Credentials, systemUI: any SystemCallUI = InAppCallUI()) -> Session {
         let database: AppDatabase
         do {
             database = try AppDatabase(path: databaseURL.path)
@@ -60,7 +69,7 @@ final class Session {
             // 内存库不会失败；真失败说明进程状态已经坏了。
             database = try! AppDatabase.inMemory()
         }
-        return Session(credentials: credentials, database: database)
+        return Session(credentials: credentials, database: database, systemUI: systemUI)
     }
 
     /// 放 Application Support：不进"文件"app。凭据是 ThisDeviceOnly，换机恢复后会要求重新配对并清库。
@@ -69,7 +78,7 @@ final class Session {
             .appending(path: "simlink.sqlite")
     }
 
-    init(credentials: Credentials, database: AppDatabase) {
+    init(credentials: Credentials, database: AppDatabase, systemUI: any SystemCallUI = InAppCallUI()) {
         self.credentials = credentials
         self.database = database
         let client = HTTPGatewayClient(credentials: credentials)
@@ -85,12 +94,13 @@ final class Session {
             client: client,
             events: events,
             transport: Self.makeCallTransport(client: client, events: events),
-            systemUI: InAppCallUI(),
+            systemUI: systemUI,
             audioRoute: NoopAudioRoute(),
             availability: { modem.availability }
         )
         calls.onCallEnded = { [weak self] call in self?.callDidEnd(call) }
         startObserving()
+        observeLiveCall()
     }
 
     /// 接真实 SIP 栈（linphone）时替换这里；这一轮用 mock 的假信令通道。
@@ -110,6 +120,9 @@ final class Session {
         guard let number = gatewayConfig?.sim.number, !number.isEmpty else { return nil }
         return number
     }
+
+    /// 未读短信 + 没看过的未接来电，和网关推送里的 badge 同口径（docs/api.md 5.2）。
+    var badgeCount: Int { unreadMessageCount + unseenMissedCallCount }
 
     var lastSyncDate: Date? {
         switch syncState {
@@ -203,6 +216,24 @@ final class Session {
         suspendForBackground()
     }
 
+    /// VoIP 推送把来电交给 `CallManager` 之前调用。app 在后台时事件流是停的，
+    /// 而 INVITE（mock 里是事件流的 `mock.sip`）和对方挂断都要靠它送达，所以先连上。
+    func prepareForIncomingCall() {
+        guard !isShutDown, !isForeground else { return }
+        AppDatabase.resumeAll()
+        if case .waitingToReconnect = events.state {
+            events.reconnectNow()
+        } else {
+            events.start()
+        }
+    }
+
+    /// VoIP 推送处理完：没响铃（过期、重复、忙）又在后台时，把刚连上的事件流再收掉，免得挂起时还占着数据库。
+    func incomingPushHandled() {
+        guard !isShutDown, !isForeground, !calls.hasLiveCall else { return }
+        suspendForBackground()
+    }
+
     private func suspendForBackground() {
         let backgroundTask = BackgroundTask(name: "simlink.suspend") {
             // 时间到了还没收尾完：直接挂起数据库，宁可让进行中的写失败也不能被系统杀。
@@ -217,6 +248,23 @@ final class Session {
             if !isForeground, !calls.hasLiveCall { AppDatabase.suspendAll() }
             backgroundTask.end()
         }
+    }
+
+    /// 后台时有通话变成进行中，事件流必须连着（mock 的 INVITE、对方挂断都靠它）。
+    /// VoIP 推送会先叫醒事件流，但上一通刚结束、后台收尾已经停掉事件流时，
+    /// 事件流里已排着的下一通来电不经推送就进来了（真机上连续两通时遇到过）。
+    private func observeLiveCall() {
+        withObservationTracking {
+            _ = calls.hasLiveCall
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.liveCallMayHaveChanged() }
+        }
+    }
+
+    private func liveCallMayHaveChanged() {
+        guard !isShutDown else { return }
+        if calls.hasLiveCall { prepareForIncomingCall() }
+        observeLiveCall()
     }
 
     private func callDidEnd(_ call: CallSession) {
@@ -342,8 +390,16 @@ final class Session {
 
     private func startObserving() {
         let database = database
-        observe({ database.observeUnreadMessageCount() }) { $0.unreadMessageCount = $1 }
-        observe({ database.observeUnseenMissedCallCount() }) { $0.unseenMissedCallCount = $1 }
+        observe({ database.observeUnreadMessageCount() }) { session, count in
+            session.unreadMessageCount = count
+            session.didLoadUnreadCount = true
+            session.updateBadge()
+        }
+        observe({ database.observeUnseenMissedCallCount() }) { session, count in
+            session.unseenMissedCallCount = count
+            session.didLoadMissedCount = true
+            session.updateBadge()
+        }
         observe({ database.observeGatewayConfig() }) { $0.gatewayConfig = $1 }
         observe({ database.observeGatewayStatus() }) { session, status in
             session.gatewayStatus = status
@@ -394,6 +450,13 @@ final class Session {
                 }
             }
         })
+    }
+
+    private func updateBadge() {
+        guard !isShutDown, didLoadUnreadCount, didLoadMissedCount, let onBadgeCountChange,
+              badgeCount != lastBadgeCount else { return }
+        lastBadgeCount = badgeCount
+        onBadgeCountChange(badgeCount)
     }
 
     private func reportUnauthorized() {

@@ -192,11 +192,12 @@ struct CallControlTests {
         #expect(sink.sessions.count == 1)
     }
 
-    @Test("音频会话激活转给 SIP 栈")
+    @Test("音频会话激活转给 SIP 栈和音频路由")
     func audioSession() async {
         let h = Harness()
         h.ui.send(.audioSessionActivated)
         h.ui.send(.audioSessionDeactivated)
         await h.until("转发") { h.transport.calls == [.audioSession(true), .audioSession(false)] }
+        #expect(h.audio.audioSessionHistory == [true, false])
     }
 }

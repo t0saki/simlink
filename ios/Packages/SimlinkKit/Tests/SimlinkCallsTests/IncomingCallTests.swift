@@ -399,6 +399,22 @@ struct IncomingCallTests {
         #expect(await h.reportIncoming("in-1") == .duplicate)
     }
 
+    @Test("系统按勿扰静默过滤来电：按未接让服务端 hangup，不调 reject，不建立 session")
+    func systemFiltersSilently() async {
+        let h = Harness()
+        h.ui.incomingError = SystemCallUIError.filteredSilently
+        let outcome = await h.reportIncoming("in-1")
+        #expect(outcome == .rejectedBySystem)
+        #expect(h.session == nil)
+        #expect(!h.manager.hasLiveCall)
+        await h.until("hangup") { h.client.hungUpIDs == ["in-1"] }
+        await h.settle()
+        #expect(h.client.rejectedIDs.isEmpty)
+        #expect(h.client.callReadyIDs.isEmpty)
+        #expect(h.transport.calls.isEmpty)
+        #expect(await h.reportIncoming("in-1") == .duplicate)
+    }
+
     @Test("INVITE 先到而系统拒绝：用 SIP 拒掉")
     func systemRefusesInviteFirst() async {
         let h = Harness()
@@ -592,6 +608,38 @@ struct IncomingCallTests {
         h.ui.send(.end(callID: "in-1"))
         await h.until("挂断") { h.phase == .ended(.localHangUp) }
         await h.until("SIP 挂断") { h.transport.calls.contains(.end("in-1", .normal)) }
+    }
+
+    @Test("系统接听超时（INVITE 未到）：按失败结束，服务端 hangup 而不是 reject")
+    func systemAnswerTimedOutBeforeInvite() async {
+        let h = Harness()
+        await h.ringingAwaitingInvite("in-1")
+        h.ui.send(.answer(callID: "in-1"))
+        await h.until("正在接通") { h.phase == .connecting }
+        h.ui.send(.answerTimedOut(callID: "in-1"))
+        await h.until("结束") { h.phase == .ended(.failed("接听超时")) }
+        await h.until("hangup") { h.client.hungUpIDs == ["in-1"] }
+        await h.settle()
+        #expect(h.client.rejectedIDs.isEmpty)
+        #expect(!h.transport.calls.contains { if case .end = $0 { true } else { false } })
+        #expect(h.ui.endedReports == [.ended("in-1", .failed("接听超时"))])
+    }
+
+    @Test("系统接听超时（INVITE 已到）：先 hangup 再收本地 SIP；别的 callID 被忽略")
+    func systemAnswerTimedOutAfterInvite() async {
+        let h = Harness()
+        await h.ringingAwaitingInvite("in-1")
+        h.transport.emit(.incomingInvite(callID: "in-1"))
+        h.ui.send(.answer(callID: "in-1"))
+        await h.until("接听") { h.transport.calls.contains(.answer("in-1")) }
+        h.ui.send(.answerTimedOut(callID: "other"))
+        await h.settle()
+        #expect(h.phase == .connecting)
+        h.ui.send(.answerTimedOut(callID: "in-1"))
+        await h.until("SIP 收掉") { h.transport.calls.contains(.end("in-1", .normal)) }
+        #expect(h.client.hungUpIDs == ["in-1"])
+        #expect(h.client.rejectedIDs.isEmpty)
+        #expect(h.phase == .ended(.failed("接听超时")))
     }
 
     @Test("系统界面拒接振铃中的来电；别的 callID 的动作被忽略")

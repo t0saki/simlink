@@ -2,6 +2,7 @@ import Contacts
 import SimlinkCalls
 import SimlinkStore
 import SwiftUI
+import UIKit
 
 /// 设置：模块状态、网关、通讯录、解除配对、关于。
 struct SettingsView: View {
@@ -17,6 +18,7 @@ struct SettingsView: View {
         Form {
             ModemSection()
             GatewaySection()
+            PushSection()
             ContactsSection()
 
             Section {
@@ -200,6 +202,63 @@ private struct GatewaySection: View {
         case .unauthorized:
             StatusBadge("授权已失效", tone: .bad)
         }
+    }
+}
+
+// MARK: - 推送
+
+private struct PushSection: View {
+    @Environment(PushCenter.self) private var push
+
+    var body: some View {
+        Section {
+            LabeledContent("通知") { notificationBadge }
+            switch push.notificationPermission {
+            case .notDetermined:
+                Button("允许通知") { push.requestNotificationPermission() }
+            case .denied, .provisional, .authorized:
+                Button("去系统设置") { Self.openNotificationSettings() }
+            case .unknown:
+                EmptyView()
+            }
+            LabeledContent("来电推送") { voipBadge }
+        } header: {
+            Text("推送")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if case .failed(let reason) = push.voipRegistration {
+                    Text("来电推送注册失败：\(reason)。回到前台时会自动重试。").foregroundStyle(.red)
+                }
+                Text("通知只用于新短信和未接来电的提醒，不允许也不影响后台和锁屏时的来电响铃。")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var notificationBadge: some View {
+        switch push.notificationPermission {
+        case .authorized: StatusBadge("已允许", tone: .good)
+        case .provisional: StatusBadge("静默送达", tone: .neutral)
+        case .denied: StatusBadge("未允许", tone: .bad)
+        case .notDetermined: StatusBadge("尚未选择", tone: .neutral)
+        case .unknown: Text("…").foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var voipBadge: some View {
+        switch push.voipRegistration {
+        case .registered: StatusBadge("已注册", tone: .good)
+        case .waitingForToken, .reporting: StatusBadge("正在注册…", tone: .neutral)
+        case .failed: StatusBadge("注册失败", tone: .bad)
+        case .inactive: StatusBadge("未注册", tone: .neutral)
+        case .unsupported: StatusBadge("模拟器不支持", tone: .neutral)
+        }
+    }
+
+    private static func openNotificationSettings() {
+        guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 }
 

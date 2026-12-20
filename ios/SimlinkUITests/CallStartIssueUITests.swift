@@ -23,7 +23,7 @@ final class CallStartIssueUITests: XCTestCase {
         continueAfterFailure = false
         try await Self.admin("/admin/reset")
         app = XCUIApplication()
-        app.launchArguments = ["-pairLink", Self.pairLink, "-enableDebugLinks", "YES"]
+        app.launchArguments = ["-pairLink", Self.pairLink, "-enableDebugLinks", "YES", "-skipNotificationPrompt", "YES"]
         app.launch()
         // Duo 外屏上 tab 栏在侧边，不一定是 tabBars，按按钮找。
         XCTAssertTrue(app.buttons["电话"].firstMatch.waitForExistence(timeout: 10), "没有进入主界面")

@@ -21,17 +21,18 @@ docs/api.md               app 与网关之间的接口约定（HTTPS、事件流
 mock-gateway/             网关的替身：单个 Python 文件，无依赖，带种子数据和造数据的管理接口
 ios/
   project.yml             XcodeGen 工程描述（.xcodeproj 不入库）
-  Config/                 Base.xcconfig、Info.plist；个人签名放 Local.xcconfig（不入库）
+  Config/                 Base.xcconfig、Info.plist、entitlements；个人签名放 Local.xcconfig（不入库）
   Simlink/                app 界面代码
-    App/                  启动、配对状态、会话（Session）、导航状态、草稿、分栏容器、调试深链
+    App/                  启动（AppDelegate）、配对状态、会话（Session）、导航状态、草稿、分栏容器、调试深链
+    Platform/             CallKit 适配器、PushKit 入口、推送 token 上报、通知权限与点按跳转
     DesignSystem/         共用组件和格式：头像、验证码胶囊、状态行、时间格式、触感、剪贴板
     Features/             Pairing / Messages / Calls / Settings
-  SimlinkTests/           app 层的单元测试（配对状态机、调试深链开关、横幅判定）
+  SimlinkTests/           app 层的单元测试（配对状态机、调试深链开关、横幅判定、CallKit 适配器、token 上报）
   SimlinkUITests/         跨功能的界面测试（真实点按）
   Packages/SimlinkKit/    业务逻辑（Swift 包，带单元测试）
     SimlinkCore           模型、号码分类与格式、网关客户端、配对、事件流、Keychain、验证码识别
     SimlinkStore          本地库（GRDB）、同步引擎、发短信与各种写操作
-    SimlinkCalls          通话状态机（CallManager）和接 SIP / CallKit 的接缝
+    SimlinkCalls          通话状态机（CallManager）、接 SIP / CallKit 的接缝、VoIP 推送的处理决策
 ```
 
 ## 跑起来（模拟器 + mock）
@@ -78,8 +79,11 @@ curl -X POST http://127.0.0.1:8800/admin/modem -d '{"online":false}'
 ```sh
 # 业务逻辑
 (cd ios/Packages/SimlinkKit && swift test)
-# 对着 mock 跑的集成测试（默认跳过；会重置 mock 的数据）
+# 对着 mock 跑的集成测试（默认跳过；会重置 mock 的数据）。mock 用 --apns-dry-run 起时，推送用例会验发往 APNs 的请求。
+# 别对着配了 APNs、连着真机的 mock 跑：来电用例会给已配对的手机真发 VoIP 推送
 (cd ios/Packages/SimlinkKit && SIMLINK_MOCK_URL=http://127.0.0.1:8800 swift test --filter MockGatewayIntegration)
+# mock 发 APNs 的那部分（不连 Apple）
+python3 -m unittest mock-gateway/test_mock_gateway.py
 # app 单元测试 + 界面测试。界面测试需要 mock 在 8800 端口运行；
 # 别的端口：在命令前加 TEST_RUNNER_SIMLINK_MOCK_URL=http://127.0.0.1:<端口>
 xcodebuild test -project ios/Simlink.xcodeproj -scheme Simlink \
@@ -96,6 +100,26 @@ SIMLINK_BUNDLE_ID = com.example.simlink
 ```
 
 真机访问 mock 时，去掉 `--host 127.0.0.1`，用 `--public-url http://<电脑的局域网地址>:8800` 启动 mock，让配对链接里带上手机能访问到的地址。正式环境的网关地址只来自配对二维码，app 里不写死任何域名。
+
+#### 真机 + 推送（后台、锁屏时来电响铃）
+
+app 不在前台时，来电靠 VoIP 推送唤醒、新短信靠普通推送，都要 mock 真的经 APNs 发出去：
+
+1. 在开发者账号里建一把 APNs 认证密钥，下载 `AuthKey_<KEYID>.p8`，**放在仓库外**（如 `~/.appstoreconnect/private_keys/`）。App ID 要开 Push Notifications 能力。
+2. 带上密钥起 mock（`<…>` 换成自己的；Team ID 就是 `Local.xcconfig` 里的 `DEVELOPMENT_TEAM`）：
+
+   ```sh
+   python3 mock-gateway/mock_gateway.py --port 8800 --public-url "http://$(ipconfig getifaddr en0):8800" \
+     --apns-key ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 \
+     --apns-key-id <KEYID> --apns-team-id <TEAMID> --apns-topic <bundle id>
+   ```
+
+3. 手机上装 app、配对，**允许通知**。mock 日志里先后出现带 `voip_token`、带 `apns_token` 的两行 `[device] … 上报`，说明 token 报上来了。
+4. `curl -s -X POST http://127.0.0.1:8800/admin/push-test` 给每台设备各发一条测试推送，返回里 `status: sent`、`http: 200` 就是 APNs 收下了；
+   再把 app 切到后台或锁屏，`POST /admin/call` 来一通电话，手机应响起系统来电界面。
+
+Xcode 直接装到手机的包（不论 Debug 还是 Release 配置）用的都是开发描述文件，走 APNs 的 sandbox 环境；app 运行时读包里的
+`embedded.mobileprovision` 决定上报的 `push_env`，mock 按它自动选。失败原因（`BadDeviceToken`、`TopicDisallowed` 等）和不连 Apple 的 `--apns-dry-run` 见 `mock-gateway/README.md` 的"真机 + 推送"。
 
 自己日常用的包建议用 Release 配置安装：Xcode 里 Product → Scheme → Edit Scheme → Run → Build Configuration 选 Release。
 Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这些入口也默认关闭（任何网页、app 都能打开 `simlink://` 链接，
@@ -147,11 +171,18 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
 - 离线可看：本地库缓存全部短信和通话记录；模块离线、网关连不上、同步失败时列表顶部有提示。
 - 宽屏两栏、窄屏单栏；切换时选中的会话、输入到一半的文字、进行中的通话都不丢（状态都在 app 级模型和数据库里）。
 - 深色模式、动态字体、VoiceOver 标签；日志不记短信正文和完整号码，不接任何统计上报。
+- 后台、锁屏来电（真机）：PushKit 收 VoIP 推送、CallKit 显示系统来电界面，接通后回到 app 的通话界面；
+  去电也报给 CallKit，系统"最近通话"、通讯录里点回拨会进 app 的统一拨号入口（前置检查照样只提示、可坚持）。
+  模拟器上 PushKit 不工作，仍用 app 内的来电界面（`InAppCallUI`），界面测试依赖它。
+- 推送注册：配对后上报 VoIP token、普通推送 token 和 `push_env`（按包里实际签名用的描述文件：开发描述文件 → `sandbox`，
+  没有描述文件的 App Store / TestFlight 包和 Ad Hoc 包 → `production`）；配对成功后申请通知权限，被拒只影响短信、未接来电的提醒，
+  不影响来电响铃。设置页"推送"一组看状态。
+- 通知：图标角标跟着本地的未读短信 + 没看过的未接来电走，全读完时清掉通知中心里的旧通知；app 在前台且事件流连着时不弹新短信通知
+  （app 内有横幅），事件流断着时照常弹。勿扰、专注模式下系统不显示的来电按未接处理（服务端记未接、照常发未接来电通知），不记成拒接。
 
 还没做（下一步）：
 
 - **真实 SIP 栈**：现在通话走 mock 的假信令（`SimulatedCallTransport`），没有声音。接 linphone 或 PJSIP 时实现 `CallTransport` 即可。
-- **PushKit / CallKit**：来电唤醒和系统来电界面。接缝是 `SystemCallUI`（现在是 app 内界面 `InAppCallUI`）。
 - **通知服务扩展与推送解密**：推送正文用配对时下发的密钥加密（见 `docs/api.md`），扩展负责解密、显示联系人姓名、突出验证码。
 - 真实网关服务端（照 `docs/api.md` 和 mock 的行为实现）。
 

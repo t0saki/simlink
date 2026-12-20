@@ -31,6 +31,8 @@ struct RootView: View {
         }
         .task { await app.start() }
         .onOpenURL { app.handleOpenURL($0) }
+        .onContinueUserActivity(StartCallActivity.activityTypes[0], perform: continueStartCall)
+        .onContinueUserActivity(StartCallActivity.activityTypes[1], perform: continueStartCall)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
             app.retryLoadingCredentials()
         }
@@ -46,6 +48,14 @@ struct RootView: View {
         } message: { notice in
             Text(notice.message)
         }
+    }
+
+    private func continueStartCall(_ activity: NSUserActivity) {
+        guard let number = StartCallActivity.number(from: activity) else {
+            app.notice = AppModel.Notice(title: "无法呼叫", message: "没有拿到要拨打的号码。")
+            return
+        }
+        app.handleStartCall(number: number)
     }
 }
 

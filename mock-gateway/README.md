@@ -4,7 +4,7 @@ SIM 网关小服务的替身，给 iOS app 在真实服务端就绪之前对着�
 
 - 单文件，只用 Python 标准库（3.9 及以上），不用装任何依赖。
 - 状态全在内存里，带一批种子数据，重启即重置。
-- 不会真的发 APNs 推送（本该发的推送打印出来，并记在 `GET /admin/pushes` 里）。
+- 推送：给了 APNs 密钥就经 APNs 真发（借系统自带的 `curl` 和 `openssl`，见下面"真机 + 推送"），没给就只记录，`GET /admin/pushes` 可查。
 - SIP 一侧用 `/mock/sip/*` 的假信令通道代替，app 不嵌 SIP 栈也能走完通话流程。
 
 **正式的接口文档是 `../docs/api.md`。** 除 `/admin/*` 和 `/mock/*` 之外，这个 mock 的行为就是真实服务端要实现的样子；两者不一致时以 `docs/api.md` 为准，并请修 mock。
@@ -17,6 +17,7 @@ python3 mock_gateway.py --host 127.0.0.1     # 只给本机模拟器用；有的
 python3 mock_gateway.py --public-url http://192.168.1.20:8787   # 真机访问时填 Mac 的局域网地址
 python3 mock_gateway.py --latency-ms 300     # 每个 /v1、/mock 请求加 300ms 延迟，模拟跨境链路
 python3 mock_gateway.py --block-emergency    # 拒绝经网关拨紧急号码（默认不拒绝）
+python3 mock_gateway.py --apns-key … --apns-key-id … --apns-team-id … --apns-topic …   # 真发推送，见"真机 + 推送"
 ```
 
 启动时会打印配对链接 `simlink://pair?u=<base64url(根地址)>&c=<配对码>`，也可以从 `GET /admin/pair` 取。配对码默认是 `mock-pair-code`，在 mock 里可以反复用（真实服务端是一次性的）。
@@ -30,7 +31,7 @@ python3 mock_gateway.py --block-emergency    # 拒绝经网关拨紧急号码（
 | 方法和路径 | 作用 |
 |---|---|
 | `POST /v1/pair` | 用配对码换 `device_id`、`token`、`push_key` |
-| `PUT /v1/device` | 上报设备名、版本、推送 token 等；按字段合并，没带的字段保持不变（mock 只记录并打印） |
+| `PUT /v1/device` | 上报设备名、版本、推送 token 等；按字段合并，没带的字段保持不变（mock 记下来，发推送时用；日志里 token 只打前后各 4 位） |
 | `DELETE /v1/device` | 解除配对，token 立即失效 |
 | `GET /v1/config` | SIM 号码、SIP 账号、功能开关 |
 | `GET /v1/status` | 模块状态 |
@@ -88,9 +89,81 @@ curl -X POST $B/admin/modem -d '{"online":true,"signal_bars":2}'
 curl -X POST $B/admin/modem -d '{"unreadable":true}'
 curl -X POST $B/admin/modem -d '{"unreadable":false}'
 
-# 看本该发出的推送；恢复种子数据
+# 推送记录（每台设备的发送结果、APNs 返回的 reason）；?settle=1 等正在发的有结果再返回
 curl $B/admin/pushes
+# 给每台已配对设备各发一条 VoIP 和一条普通测试推送，返回结果（只发一种：-d '{"kinds":["alert"]}'）
+curl -X POST $B/admin/push-test
+
+# 恢复种子数据
 curl -X POST $B/admin/reset
+```
+
+## 真机 + 推送
+
+app 在后台或锁屏时要靠推送才能响铃、收到通知。mock 可以经 APNs 真发推送，需要：
+
+1. **APNs 认证密钥**：开发者账号 → Certificates, Identifiers & Profiles → Keys，新建一把勾选 Apple Push Notifications service 的密钥，下载 `AuthKey_<KEYID>.p8`（只能下载一次）。
+   **放在仓库外**（比如 `~/.appstoreconnect/private_keys/`），别提交。它和 App Store Connect API 密钥不是一回事。
+2. 记下 Key ID（文件名里那段）、Team ID（开发者账号的 Membership 页，或 `ios/Config/Local.xcconfig` 里的 `DEVELOPMENT_TEAM`）、app 的 bundle id。
+3. App ID 要开 Push Notifications 能力（Xcode 用自动签名时会顺带处理）。
+
+起 mock（真机要用 Mac 的局域网地址，别加 `--host 127.0.0.1`）：
+
+```sh
+python3 mock-gateway/mock_gateway.py --port 8800 \
+  --public-url "http://$(ipconfig getifaddr en0):8800" \
+  --apns-key ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 \
+  --apns-key-id <KEYID> --apns-team-id <TEAMID> --apns-topic <bundle id>
+```
+
+启动日志里应有一行 "APNs 已配置"；密钥不对会直接报错退出。四个参数缺任何一个都只记录不发，日志里写"未配置 APNs，推送只打印"。
+环境缺省按 app 上报的 `push_env`。app 按包里实际签名用的描述文件填：Xcode 直接装到手机的包（不论 Debug 还是 Release 配置）都是开发描述文件，报 `sandbox`；TestFlight / App Store / Ad Hoc 包报 `production`。要固定就加 `--apns-env`。
+
+验证：
+
+```sh
+B=http://127.0.0.1:8800
+# 1. app 配对后，日志里应出现两行上报（token 只露前后各 4 位；拿普通推送 token 不需要通知权限）：
+#    [device] d_… 上报 {"bundle_id": "…", "push_env": "sandbox", "voip_token": "abcd…wxyz"}
+#    [device] d_… 上报 {"apns_token": "abcd…wxyz", "bundle_id": "…", "push_env": "sandbox"}
+# 2. 发测试推送，看每台设备的结果：status 为 sent、http 为 200 就是 APNs 收下了
+curl -s -X POST $B/admin/push-test | python3 -m json.tool
+# 3. 把 app 切到后台或锁屏，来一通电话：手机应响起系统来电界面
+curl -X POST $B/admin/call -d '{"from":"+8613800138000","ring_seconds":30}'
+# 4. 收一条短信：锁屏上应出现"新短信"通知（mock 不加密正文，所以只有占位文案）
+curl -X POST $B/admin/sms -d '{"from":"95588","body":"测试"}'
+```
+
+常见的失败（`/admin/pushes` 里的 `reason`）：
+
+| reason | 原因 |
+|---|---|
+| `BadDeviceToken` | 环境不对（Debug 包的 token 只在 sandbox 有效），或 token 已失效。mock 会把这个 token 从设备记录里删掉，等 app 下次启动重新上报 |
+| `Unregistered`（410） | app 已卸载或关了推送。同样删掉 token |
+| `DeviceTokenNotForTopic` / `TopicDisallowed` | bundle id 不对，或这把密钥所属的团队没有这个 App ID |
+| `InvalidProviderToken` | Key ID、Team ID 和 `.p8` 对不上 |
+| `status: skipped` | 设备没有对应的 token：还没配对、还没装上带推送的版本、上报失败，或 token 刚因 410 / `BadDeviceToken` 被删（app 下次冷启动会重新上报） |
+| `sent`、http 200，锁屏上却没有新短信通知 | 通知权限被拒或没问过：到 app 设置页"推送"一组查看、点"去系统设置"打开。来电推送不受通知权限影响 |
+
+VoIP 测试推送会让手机响一下"未知号码"的来电并立刻结束（`call_id` 是假的，app 调 `ready` 得到 404），这是正常的。
+别短时间内反复发：iOS 可能因此不再给这个 app 投递来电推送。
+
+不想连 Apple、只看要发出的请求：加 `--apns-dry-run`（四个参数照样要给，可以用临时生成的测试密钥）。
+日志里打印请求头和负载（`authorization` 显示为"已隐藏"），`/admin/pushes` 里还有 JWT 的头部、载荷和签名长度。
+dry-run 里以 `dead` 结尾的 token 模拟 APNs 回 410，用来测删 token。
+
+```sh
+openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out /tmp/AuthKey_TEST000000.p8
+python3 mock-gateway/mock_gateway.py --port 8800 --apns-dry-run --apns-key /tmp/AuthKey_TEST000000.p8 \
+  --apns-key-id TEST000000 --apns-team-id TEAM000000 --apns-topic com.example.simlink
+```
+
+## 测试
+
+```sh
+# mock 发 APNs 那部分（JWT 签名、请求头、结果处理、删 token、dry-run），不连 Apple；在仓库根目录执行
+python3 -m unittest mock-gateway/test_mock_gateway.py
+# app 侧对着 mock 的集成测试见根目录 README；mock 用上面的 dry-run 方式起时，推送用例会验请求细节
 ```
 
 ## 用 curl 走一遍来电
@@ -125,7 +198,9 @@ curl -s -H "Authorization: Bearer $T" -X POST $B/mock/sip/calls/$ID/hangup
 
 ## 没做的
 
-- **真实推送**：本该发的推送只打印到终端，并记在 `GET /admin/pushes` 里。普通通知的负载可以存成文件后用 `xcrun simctl push` 喂给模拟器；VoIP 推送只能在真机上测，需要另外写个小脚本用 `.p8` 直接调 APNs。
-- **推送正文加密**：`docs/api.md` 规定了用 `push_key` 做 AES-256-GCM 加密，mock 还没实现，短信推送里的正文目前是明文。
+- **推送正文加密**：`docs/api.md` 规定了用 `push_key` 做 AES-256-GCM 加密，标准库没有 AES-GCM，mock 没实现：
+  新短信、未接来电通知只带占位文案，不带 `enc`，锁屏上看不到发件人和正文。
+- **APNs 连接复用**：每条推送起一个 `curl` 子进程，用完就断。mock 的推送量很小没关系，真实服务端要保持长连接（`docs/api.md` 5.0）。
+- **静默推送**（`docs/api.md` 5.5）：mock 不发。
 - **频率限制**：真实服务端应对配对、发短信返回 429 `rate_limited`，mock 不限。
 - **真实 SIP**：`ready` 之后真实服务端会让 Asterisk 发 INVITE；mock 只用 `mock.sip` 事件模拟。音频要另起一个 Asterisk 来测。

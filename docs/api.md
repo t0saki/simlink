@@ -121,22 +121,31 @@ simlink://pair?u=<base64url(网关根地址)>&c=<配对码>
 ```json
 {
   "name": "我的 iPhone",
-  "apns_token": "hex…",          // 普通通知
-  "voip_token": "hex…",          // PushKit
+  "apns_token": "9f1c…e07a",     // 普通通知（UIApplication 注册远程通知得到的 device token）
+  "voip_token": "4be2…19d3",     // PushKit（PKPushRegistry 的 VoIP token）
   "push_env": "sandbox",         // sandbox | production，决定打 APNs 哪个环境
-  "bundle_id": "app.simlink",    // 决定 apns-topic（VoIP 用 <bundle_id>.voip）
+  "bundle_id": "com.example.simlink",  // 决定 apns-topic（VoIP 用 <bundle_id>.voip）
   "app_version": "1.0 (12)",
   "os_version": "27.1",
   "locale": "zh_CN"
 }
 ```
 
+推送相关字段的格式：
+
+| 字段 | 格式 | 说明 |
+|---|---|---|
+| `apns_token`、`voip_token` | 系统给的 token 字节逐字节转成**十六进制小写**，不带空格和尖括号（现在是 32 字节 = 64 个字符，但长度不保证，服务端别写死） | 两个是不同的 token，不能混用：VoIP 推送只能发往 `voip_token`，普通通知只能发往 `apns_token` |
+| `push_env` | `sandbox` 或 `production` | app 按自己签名里的 `aps-environment` 填：`development` → `sandbox`，`production` → `production`。**取值来源是包里实际签名用的描述文件**（运行时读 `embedded.mobileprovision`），不是构建配置：Xcode 签名时按描述文件改写 `aps-environment`，所以 Xcode 直接装到手机的包不论 Debug 还是 Release 配置都是 `sandbox`；没有描述文件的包（App Store、TestFlight）按 `production`，Ad Hoc 包的描述文件里也是 `production`。token 只在它所属的环境有效，发错环境 APNs 回 400 `BadDeviceToken` |
+| `bundle_id` | app 的 bundle id | 普通通知的 `apns-topic` 就是它，VoIP 推送是 `<bundle_id>.voip` |
+
 调用时机：
 
 - app 每次冷启动且已配对时调用一次，只带 `name` 和 `app_version`。失败忽略，下次启动再报。
-- 推送相关字段（`apns_token`、`voip_token`、`push_env`、`bundle_id` 等）等 app 接入推送后，在拿到或变更 token 时单独上报；因为服务端按字段合并，两次上报互不覆盖。**当前版本 app 还不上报这些字段**，服务端在收到之前发不了推送。
+- 推送相关字段在 app 拿到 token 时上报（每次启动系统都会回调一次 token，变了没变都报），连同 `push_env`、`bundle_id` 一起；因为服务端按字段合并，和上面那次互不覆盖。没上报过对应 token 的设备，服务端跳过这类推送。
+- 服务端发推送时 APNs 说 token 已作废（410，或 400 `BadDeviceToken`），就从设备记录里删掉这个 token（见 5.0），等 app 下次上报新的。
 
-服务端日志里 token 只能打前 8 位。
+服务端日志里 token 只能打前后各 4 位（`4be2…19d3`）。
 
 ### 2.4 `DELETE /v1/device`
 
@@ -316,7 +325,8 @@ app 把不认识的 `result` 当作 `failed`。
 `hangup` 是 **app 找不到自己的 SIP 会话时的兜底**，正常挂断仍走 SIP（BYE / CANCEL / 拒接走 `reject`）。用在这些地方：
 
 - 去电的 INVITE（mock 里是 `/mock/sip/dial`）超时或报错，但请求可能已经到了服务端：app 本地按失败结束后补调一次，免得电话照常拨出、对方接起来是一路静音、模块一直占线。
-- 接听超时或报错：服务端可能已经接通，app 按失败结束后补调一次。
+- 接听超时或报错：服务端可能已经接通，app 按失败结束后补调一次。CallKit 等接听动作超时（系统已替 app 失败了这次接听）也一样：用户点的是接听，用 `hangup` 而不是 `reject`，服务端按未接记录。
+- CallKit 因勿扰、专注模式等把来电静默过滤（用户根本没看到）：不能记成拒接，app 调 `hangup`，服务端记 `missed`、照常发未接来电通知。屏蔽名单等明确的拒绝仍走 `reject`。
 - 对账（6.2 最后一行）：app 被杀、崩溃、重启或事件流断线后，本地库里还有 `result=null` 的去电、已接通的通话或早已过了振铃窗口的来电，而本地没有对应的通话。
 
 服务端收到后让 Asterisk 挂掉这通对应的通道（模块那一路和设备那一路都挂），记录结果：**未接通的去电记 `cancelled`，已接通的记 `answered`，未接的来电记 `missed`**（照常发未接来电通知），追加 `call.upsert`、发 `call` 事件。设备那一路如果还在，Asterisk 会给它发 BYE/CANCEL（mock 里是 `mock.sip` 的 `ended`）。
@@ -365,7 +375,44 @@ data: {"id": "c26e…", "peer": "+8613800138000", "direction": "in", "start_ts":
 
 ## 5. 推送
 
-服务端用 APNs token 认证（`.p8`）直接发推送，按设备上报的 `push_env` 选 sandbox / production 环境。所有负载都带 `"v": 1`。
+服务端用 APNs token 认证（`.p8`）直接发推送，按设备上报的 `push_env` 选 sandbox / production 环境。所有负载都带 `"v": 1`。mock 已经能真发（见 8.4）。
+
+### 5.0 发送规则（服务端必须遵守）
+
+**连接**
+
+- HTTP/2（APNs 不接受 HTTP/1.1），`POST https://<主机>/3/device/<token>`，请求体是 JSON 负载。
+- 主机按环境选：`sandbox` → `api.sandbox.push.apple.com`，`production` → `api.push.apple.com`。环境取设备上报的 `push_env`；没报时按 `sandbox`（开发阶段装的都是 Debug 包）。
+- 保持长连接复用，不要每条推送重新握手（APNs 会把频繁建连当成滥用）。
+
+**认证（provider token）**
+
+- 用开发者账号里建的 APNs 认证密钥（`AuthKey_<KEYID>.p8`，P-256 私钥）签 JWT，放在 `authorization: bearer <JWT>` 头里。
+- JWT 头部 `{"alg": "ES256", "kid": "<Key ID>"}`，载荷 `{"iss": "<Team ID>", "iat": <签发时刻，Unix 秒>}`；签名是 ES256 的原始 `r‖s`（64 字节），不是 openssl 默认输出的 DER。三段都用不带填充的 base64url。
+- **复用**：同一个 JWT 至少用 20 分钟、最多 60 分钟。换得太勤 APNs 回 429 `TooManyProviderTokenUpdates`，超过 1 小时回 403 `ExpiredProviderToken`。mock 每 50 分钟换一次；收到 `ExpiredProviderToken` 且已用满 20 分钟时提前换。
+- `.p8`、Key ID、Team ID 放在服务端配置里，不进代码仓库；JWT 和密钥都不打日志。
+
+**请求头**
+
+| 推送 | 发往 | `apns-push-type` | `apns-topic` | `apns-priority` | `apns-expiration` | `apns-collapse-id` |
+|---|---|---|---|---|---|---|
+| VoIP 来电（5.1） | `voip_token` | `voip` | `<bundle_id>.voip` | `10` | **`0`**（不排队） | `call_id` |
+| 新短信（5.2）、未接来电（5.3） | `apns_token` | `alert` | `<bundle_id>` | `10` | 现在 + 1 天（手机离线时留着） | 不带 |
+
+- VoIP 推送 `apns-expiration: 0`：APNs 只尝试立刻投递一次，投不到就丢，不排队。来电过了就没意义，晚到的推送反而会让 iOS 闪一下来电界面（5.1）。
+- 设备没上报对应的 token 就跳过这台设备，不算错误。
+
+**响应处理**
+
+| APNs 返回 | 处理 |
+|---|---|
+| 200 | 成功。响应头 `apns-id`（以及 sandbox 的 `apns-unique-id`）可记日志，在开发者后台的推送日志里能查到这条 |
+| 410（`Unregistered`）、400 `BadDeviceToken` | token 已作废或不属于这个环境：**从设备记录里删掉这个 token**，不再往它发，等 app 下次上报 |
+| 400 `DeviceTokenNotForTopic`、`TopicDisallowed` | topic 不对：`bundle_id` 和 token 不是同一个 app，或者密钥所属的团队没有这个 App ID。配置问题，记日志 |
+| 403 `ExpiredProviderToken` / `InvalidProviderToken` | JWT 过期 / 密钥、Key ID、Team ID 对不上。前者重签，后者是配置问题 |
+| 429、5xx、网络错误 | 普通通知可以退避后重试；**VoIP 推送不重试**（同一通来电对同一台设备最多发一次，见 5.1） |
+
+日志里记 HTTP 状态和 `reason`，token 只打前后各 4 位，不打负载里的号码和正文。
 
 ### 5.1 VoIP 来电推送（PushKit）
 
@@ -373,7 +420,7 @@ data: {"id": "c26e…", "peer": "+8613800138000", "direction": "in", "start_ts":
 apns-push-type: voip
 apns-topic: <bundle_id>.voip
 apns-priority: 10
-apns-expiration: <now + 30 秒>
+apns-expiration: 0
 apns-collapse-id: <call_id>
 ```
 
@@ -385,7 +432,7 @@ apns-collapse-id: <call_id>
 
 - 系统给每个 VoIP 推送附带 `PKVoIPPushMetadata.mustReport`（iOS 26.4 起，回调 `pushRegistry(_:didReceiveIncomingVoIPPushWith:metadata:withCompletionHandler:)`；本工程最低 iOS 27.1，一定可用）。为 YES 时 app **必须立刻**向 CallKit（或 LiveCommunicationKit）报告一通来电，否则被系统终止；为 NO 时不必报告（系统列出的情形：app 在前台、已有通话、推送因网络原因很晚才到）。出处见第 10 节。所以服务端仍然**只能在真的有来电时发**，不能用来同步数据、通知挂断、"取消来电"：服务端无法预知某次推送到达时 `mustReport` 是什么。
 - **去重**：每通来电对每台设备最多发一次 VoIP 推送。服务端重试、重启后恢复都不能补发同一个 `call_id`。`apns-collapse-id` 设为 `call_id` 作为第二道保险。
-- 过期时间要短（30 秒）：推送晚到时来电多半已经结束。晚到的推送如果 `mustReport` 为 NO，app 直接忽略；为 YES 时 app 只能补报一通再立刻结束（来电界面会闪一下），体验很差。app 判断"晚到"时用按 `server_ts` 校正过的时钟（见 6.1 要点 2）。
+- **不排队**（`apns-expiration: 0`）：手机此刻收不到就丢掉，不等它回到网络再补投，补投到的时候来电多半已经结束。晚到的推送如果 `mustReport` 为 NO，app 直接忽略；为 YES 时 app 只能补报一通再立刻结束（来电界面会闪一下），体验很差。app 判断"晚到"时用按 `server_ts` 校正过的时钟（见 6.1 要点 2）。代价是推送那一刻手机正好断网就收不到这通的 VoIP 推送，靠来电结束时的未接来电通知（5.3）兜底。
 - 挂断不用推送：对方在 app 接听前挂了，app 通过 `ready` 的返回、SIP CANCEL 或事件流得知。
 - 短时间内大量来电报告会让 CallKit 屏蔽这个 app 的来电，调试时注意别刷。
 - `from` 是明文号码，会经过 Apple。这是 CallKit 立刻显示来电方所必需的，接受这个取舍。
@@ -414,7 +461,7 @@ apns-priority: 10
 
 - `aps.alert` 里**只放占位文案**，真实的发件人和正文在 `enc` 里，由通知服务扩展解密后替换（同时把验证码提到显眼的位置、把号码换成联系人名）。扩展解密失败时用户看到的就是占位文案。
 - `thread-id`：通知分组键，不能放明文号码。用 `HMAC-SHA256(push_key, peer)` 的前 16 个十六进制字符；扩展解密后会改成真实会话。
-- `badge`：未读短信数 + 未看过的未接来电数。
+- `badge`：未读短信数 + 未看过的未接来电数。推送只在来消息时设角标；用户在 app 里读掉之后由 **app** 按本地同样口径的计数改角标（全读完时顺带清掉通知中心里的旧通知），服务端不用为"已读"发推送。
 - 明文（加密前的 JSON）：
 
 ```json
@@ -453,7 +500,7 @@ nonce = os.urandom(12)
 enc = base64.b64encode(nonce + AESGCM(key).encrypt(nonce, json.dumps(plain, ensure_ascii=False).encode(), None)).decode()
 ```
 
-> **状态：mock 尚未实现加密（推送里仍是明文 `alert`），app 的通知服务扩展也还没做。** 两边实现时以本节为准。
+> **状态：mock 没有实现加密**（Python 标准库没有 AES-GCM）：mock 发的新短信、未接来电通知按 5.2 / 5.3 只带占位文案和 `thread-id`，**不带 `enc`**，所以锁屏上只看到"新短信""未接来电"，看不到发件人和正文；点开 app 同步后才看得到。app 的通知服务扩展也还没做。两边实现加密时以本节为准。
 
 ### 5.5 静默推送（可选）
 
@@ -489,8 +536,8 @@ enc = base64.b64encode(nonce + AESGCM(key).encrypt(nonce, json.dumps(plain, ensu
 
 1. **模块振铃**：拨号计划把来电交给小服务（建议 ARI 或 AGI），**不立即呼叫任何设备**。小服务生成 `id`（小写 UUID），建通话记录（`result=null`），追加 `call.upsert`、发事件流 `call`，并给每台有 `voip_token` 的设备发**一次** VoIP 推送。
 2. **app 被唤醒**：在 PushKit 回调里立刻报告 CallKit（UUID 就用 `call_id`），同时启动 SIP 栈注册。app 在前台时也可能先从事件流的 `call` 事件得知来电，走同样的流程，之后到达的同 `call_id` 推送由 app 去重（`CallManager` 按 `call_id` 去重，已实现）。
-   - **CallKit 适配器需实现**：`SimlinkCalls` 把小写 `call_id` 原样交给 `SystemCallUI`，适配器用 `UUID(uuidString:)` 作为 CallKit 的 UUID。
-   - **PushKit 适配器需实现**：用带 `metadata` 的新回调，把 `metadata.mustReport` 传给 `CallManager.reportIncoming(…, mustReport:)`。返回 `duplicate` / `rejectedBusy` 时 `CallManager` 没有报告 CallKit：只有 `mustReport` 为 YES 时适配器才补报一通再立刻结束，为 NO 时直接忽略（5.1）。过期（`expired`）的情况 `CallManager` 已按 `mustReport` 处理。
+   - **CallKit 适配器（已实现，真机）**：`SimlinkCalls` 把小写 `call_id` 原样交给 `SystemCallUI`，适配器（app 的 `CallKitCallUI`）用 `UUID(uuidString:)` 作为 CallKit 的 UUID。模拟器上没有 CallKit，仍用 app 内来电界面。
+   - **PushKit 适配器（已实现）**：用带 `metadata` 的新回调。`mustReport` 为 YES 时，不论负载能否解析、是否已配对、凭据是否读得出（重启后未解锁）、是否重复、是否已有通话，都在回调里**同步**向 CallKit 报告一通（"预报告"），再交给 `CallManager.reportIncoming(…, mustReport:)`，由它经 `SystemCallUI` 认领；返回 `duplicate` / `rejectedBusy` 时认领不了的预报告立刻结束；事件流先到、正在核对本地通话时推送才到的，核对完转成忙线时由 `CallManager` 经 `SystemCallUI.releaseIncoming` 收掉预报告。处理不了的（未配对、负载坏）报告后立刻结束；凭据读不出时按未接报告，"最近通话"里能看到来电号码。为 NO 时按 `CallManager` 的判断决定报不报。决策是 `SimlinkCalls` 里不依赖系统框架的 `VoIPPushTriage`，有单元测试。
    - **是否晚到（已实现）**：事件流的 `call` 事件不补发旧事件，到了就是当前的，app **不判断过期**。推送和对账（6.2 最后一行）来的来电才判断：`start_ts` 距"服务端现在"超过 60 秒算过期。"服务端现在" = 本机时间 + 时钟偏差，偏差由 app 在启动、回前台、事件流重连时调 `GET /v1/status`，按 `server_ts −（发请求时刻与收到响应时刻的中点）` 估算。还没估算出偏差时，对账用放宽的 5 分钟窗口（宁可多响一下再由 `ready` 发现已结束，也不能把真来电清掉）。网关仍应开 NTP。
 3. **`POST /v1/calls/{id}/ready`**：app 注册成功后调用。这是服务端呼叫设备的**唯一触发条件**，不要靠轮询注册状态（看不出注册是刚上来的还是 app 挂起前留下的）。
    - 通话还在振铃：返回 `{"state":"ringing"}`，并让 Asterisk 向该设备发 INVITE。同一设备对同一通电话**重复 ready 只返回 ringing，不重复呼叫**；例外是上一次对它的 INVITE 已经失败（设备那一路断了、480/408、设备已不在注册），这时重新呼叫一次：app 被杀后重启、对账时让还在振铃的来电重新振铃（6.2 最后一行）就是这种情况，它会先重新注册再调 ready，不重新呼叫的话用户点接听也接不起来。
@@ -510,7 +557,7 @@ enc = base64.b64encode(nonce + AESGCM(key).encrypt(nonce, json.dumps(plain, ensu
 | **INVITE 已发出、app 未接听时对方挂断** | Asterisk 对 app 发 CANCEL；记 `result=missed`，发 `call` 事件和未接来电通知 |
 | **ready 一直不来**（推送没送达、app 被杀、注册失败） | 不呼叫任何设备，让模块继续振铃；ready 等待上限 = 运营商振铃时长（约 30–60 秒，到时运营商自己挂断）。结束时记 `missed`、发未接来电通知。**不要**在超时后"试着呼一下"已有的注册，那很可能是死连接 |
 | **reject 先于 INVITE**（用户在 CallKit 点了拒接，SIP 还没建立） | `POST /reject` 到达时：通话还在振铃就挂断模块那一路（对方听到忙音/挂断），记 `rejected`，不再 INVITE；如果 INVITE 已经在路上，同时让 Asterisk CANCEL。已结束的通话幂等返回 204 |
-| **接听先于 INVITE**（用户点了接听，SIP 还没建立） | 服务端无需特殊处理。app 记下接听、界面显示"正在接通"，INVITE 一到立刻自动回 200（`CallManager` 已实现；CallKit 的接听动作何时 fulfill 由 **CallKit 适配器需实现**）。app 最多等 15 秒，所以 ready 后 INVITE 要尽快发（目标 < 1 秒） |
+| **接听先于 INVITE**（用户点了接听，SIP 还没建立） | 服务端无需特殊处理。app 记下接听、界面显示"正在接通"，INVITE 一到立刻自动回 200（`CallManager` 已实现；CallKit 的接听动作在真正接通后才 fulfill，没接通就结束则 fail；系统判定接听动作超时时，app 向 CallKit 补报失败、按失败结束并调 `hangup`，不按拒接处理，已实现）。app 最多等 15 秒，所以 ready 后 INVITE 要尽快发（目标 < 1 秒） |
 | **同一通电话重复推送/重复 ready** | 推送每通每设备最多一次（见 5.1）；ready 幂等，只 INVITE 一次。上一次 INVITE 已失败（设备掉线、app 被杀后重启）时，设备重新注册后的 ready 再 INVITE 一次（6.1 要点 3） |
 | **推送晚到**（来电早已结束） | 服务端无需处理。app 按校正后的时钟判断已过期时不振铃、不调 ready；`mustReport` 为 YES 时补报 CallKit 再立刻结束，为 NO 时忽略。没判出过期的，调 ready 得到 `ended` 后立即结束 |
 | **app 在前台，INVITE 比推送先到** | 不会发生：INVITE 只在 ready 之后发，而 ready 只由 app 发起 |
@@ -622,13 +669,28 @@ DTMF 全程走 RFC 4733，由 Asterisk 转给模块。
 
 ### 8.2 管理接口 `/admin/*`（无需鉴权）
 
-制造事件用：`GET /admin/pair`、`POST /admin/sms`、`POST /admin/call`、`POST /admin/calls/{id}/answer`、`POST /admin/calls/{id}/end`、`POST /admin/modem`、`GET /admin/pushes`、`POST /admin/reset`。用法见 `mock-gateway/README.md`。
+制造事件用：`GET /admin/pair`、`POST /admin/sms`、`POST /admin/call`、`POST /admin/calls/{id}/answer`、`POST /admin/calls/{id}/end`、`POST /admin/modem`、`GET /admin/pushes`、`POST /admin/push-test`、`POST /admin/reset`。用法见 `mock-gateway/README.md`。
+
+推送相关的两个（见 8.4）：
+
+- `GET /admin/pushes`：最近 200 条推送记录 `{"apns": "off|dry-run|live", "pushes": [...]}`。每条有 `kind`（`voip` / `alert`）、`payload`（发给 Apple 的负载；`alert` 的 `thread-id` 每台设备不同，不在这里）和 `deliveries`：每台已配对设备一项，含 `device_id`、`token`（前后各 4 位）、`env`、`topic`、`status`（`skipped` 没上报 token、`off` 没配 APNs 只记录、`pending` 正在发、`sent`、`rejected`、`error` 网络或 curl 出错、`dry-run`）、`http`、`reason`（APNs 返回的，如 `BadDeviceToken`）、`token_removed`（因 410 / `BadDeviceToken` 删掉了 token）。dry-run 时还有 `request`（URL、请求头、负载；`authorization` 已隐藏）和 `jwt`（头部、载荷、签名字节数，不含签名）。加 `?settle=1` 时等正在发的都有了结果（最多 15 秒）再返回。
+- `POST /admin/push-test` `{"kinds": ["voip", "alert"]}`（缺省两种都发）：给每台已配对设备各发一条测试推送，等结果出来一起返回，格式同上。VoIP 那条用一个不存在的 `call_id`、空号码：手机会响一下"未知号码"的来电，app 调 `ready` 得到 404 后立刻结束，这是正常的；别连着发（5.1 最后两条）。alert 那条标题"Simlink 推送测试"，`type` 为 `test`。
 
 `POST /admin/modem` 除了改 `online`、`ims_registered`、`signal_bars`、`operator`、`rat`，还接受 `{"unreadable": true}`：把 2.5 / 2.6 里标为可空的模块字段（`sim.number`、`sim.operator`、`operator`、`rat`、`signal_bars`、`sms_storage.used/total`）都变成 `null`，用来测 app 的容错；`false` 恢复默认值。
 
 ### 8.3 `--latency-ms`
 
 mock 启动参数，给每个 `/v1`、`/mock` 请求加固定延迟，模拟跨境链路。
+
+### 8.4 mock 发 APNs
+
+`--apns-key <.p8 路径> --apns-key-id <Key ID> --apns-team-id <Team ID> --apns-topic <bundle id>` 四个都给了才真发，按 5.0 的规则；缺任何一个就只记录（启动日志里写"未配置 APNs，推送只打印"）。可选 `--apns-env sandbox|production` 固定环境（缺省按设备上报的 `push_env`），`--apns-dry-run` 只打印将要发出的请求、不连 Apple（JWT 照样签，用临时生成的测试密钥就行）。
+
+- Python 标准库没有 HTTP/2 客户端，每条推送起一个系统 `curl --http2` 子进程发（JWT 和请求头经 stdin 交给 curl，不出现在进程参数里）；JWT 用系统 `openssl` 签。所以 mock **不复用连接**，这一点和 5.0 的要求不同，真实服务端别照抄。
+- 发送在后台线程里，不阻塞 mock 的请求线程；结果记进 `/admin/pushes`，日志里打 HTTP 状态和 `reason`。
+- 设备上报的 `bundle_id` 优先于 `--apns-topic`（2.3）；token 不是小写十六进制的跳过。
+- dry-run 里以 `dead` 结尾的 token 模拟 APNs 回 410 `Unregistered`，用来测删 token 的逻辑。
+- 新短信、未接来电通知不带 `enc`（见 5.4 的状态说明）。
 
 ---
 

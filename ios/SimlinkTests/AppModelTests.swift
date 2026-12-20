@@ -164,6 +164,32 @@ struct AppModelTests {
         }
     }
 
+    @Test("重启后未解锁时读不出凭据，解锁后确认没配对：通知 notPaired，好关掉 VoIP 注册")
+    func retryFindsNotPairedNotifies() async {
+        let store = ScriptedCredentialStore(load: .failure(.keychain(status: -25308)))
+        let app = AppModel(credentialStore: store, debugLinksEnabled: false)
+        var changes: [String] = []
+        app.onSessionChange = { change in
+            switch change {
+            case .restored: changes.append("restored")
+            case .paired: changes.append("paired")
+            case .ended: changes.append("ended")
+            case .notPaired: changes.append("notPaired")
+            }
+        }
+        app.loadCredentialsIfNeeded()
+        #expect(changes.isEmpty)
+        store.loadResult = .success(nil)
+        app.retryLoadingCredentials()
+        #expect(changes == ["notPaired"])
+
+        let corrupt = AppModel(credentialStore: ScriptedCredentialStore(load: .failure(.corruptData)), debugLinksEnabled: false)
+        var corruptChanges = 0
+        corrupt.onSessionChange = { if case .notPaired = $0 { corruptChanges += 1 } }
+        corrupt.loadCredentialsIfNeeded()
+        #expect(corruptChanges == 1)
+    }
+
     @Test func corruptCredentialsAreCleared() async {
         let store = ScriptedCredentialStore(load: .failure(.corruptData))
         let app = AppModel(credentialStore: store, debugLinksEnabled: false)

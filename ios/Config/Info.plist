@@ -52,6 +52,11 @@
 	<string>用于在开发时连接局域网内的网关。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>用于通过家里的 SIM 卡打电话。</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INStartCallIntent</string>
+		<string>INStartAudioCallIntent</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

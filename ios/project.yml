@@ -60,9 +60,17 @@ targets:
       configs:
         Debug:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG $(inherited)
+    # aps-environment 固定写 development：签名时 Xcode 按描述文件改写（导出 App Store / Ad Hoc 时变成 production）。
+    # app 上报 push_env 时读包里的 embedded.mobileprovision，见 Platform/Push/SigningEnvironment.swift。
+    entitlements:
+      path: Config/Simlink.entitlements
+      properties:
+        aps-environment: development
     info:
       path: Config/Info.plist
       properties:
+        # 从系统"最近通话"、通讯录回拨时送进来的 activity。
+        NSUserActivityTypes: [INStartCallIntent, INStartAudioCallIntent]
         CFBundleDisplayName: Simlink
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleLocalizations: [zh-Hans]

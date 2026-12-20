@@ -24,7 +24,7 @@ final class CrossFeatureUITests: XCTestCase {
         try await Self.admin("POST", "/admin/reset")
         app = XCUIApplication()
         // 调试深链和 -pairLink 在模拟器上默认就开；显式带上开关，换到真机跑也一样。
-        app.launchArguments = ["-pairLink", Self.pairLink, "-enableDebugLinks", "YES"]
+        app.launchArguments = ["-pairLink", Self.pairLink, "-enableDebugLinks", "YES", "-skipNotificationPrompt", "YES"]
         app.launch()
         // Duo 外屏、iPad 上 tab 栏在侧边，不一定是 tabBars，按按钮找。
         XCTAssertTrue(app.buttons["信息"].firstMatch.waitForExistence(timeout: 10), "没有进入主界面")

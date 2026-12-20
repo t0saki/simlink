@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import SimlinkCore
@@ -20,8 +21,10 @@ struct MockGatewayIntegrationTests {
     struct AdminPair: Decodable { var link: String }
 
     func admin(_ path: String, _ body: String = "{}") async throws -> Data {
-        var r = URLRequest(url: base.appending(path: path))
-        r.httpMethod = path == "admin/pair" ? "GET" : "POST"
+        // 带查询串的路径（admin/pushes?settle=1）不能走 appending(path:)，问号会被编码
+        let root = base.absoluteString.hasSuffix("/") ? base.absoluteString : base.absoluteString + "/"
+        var r = URLRequest(url: URL(string: root + path)!)
+        r.httpMethod = path == "admin/pair" || path.hasPrefix("admin/pushes") ? "GET" : "POST"
         if r.httpMethod == "POST" { r.httpBody = Data(body.utf8) }
         return try await URLSession.shared.data(for: r).0
     }
@@ -211,6 +214,93 @@ struct MockGatewayIntegrationTests {
         #expect(await waitFor(&it2, { $0 == .mockSIP(.invite(callID: ringing.id)) }) != nil)
         try await client.hangUpCall(id: ringing.id)
         second.stop()
+    }
+
+    /// 推送记录与发往 APNs 的请求（docs/api.md 第 5 节）。要验请求细节，mock 得用 `--apns-dry-run` 加一把临时测试密钥启动；
+    /// 没配 APNs 时只验记录；真发（live）时跳过，免得把假 token 发给 Apple。
+    @Test func pushDeliveries() async throws {
+        let (client, creds) = try await paired()
+        let mode = try await pushLog().apns
+        guard mode != "live" else { return }
+
+        let voip = String(repeating: "ab", count: 32), apns = String(repeating: "cd", count: 32)
+        try await client.updateDevice(DeviceInfo(
+            apnsToken: apns, voipToken: voip, pushEnvironment: .sandbox, bundleID: "com.example.simlink"))
+
+        // 新短信：alert 里只有占位文案，thread-id 是 HMAC(push_key, peer) 的前 16 位，不带明文号码和正文。
+        _ = try await admin("admin/sms", #"{"from":"95588","body":"验证码 482913"}"#)
+        let sms = try #require(try await pushes().last { ($0["payload"] as? [String: Any])?["type"] as? String == "sms" })
+        let smsDelivery = try delivery(sms, for: creds)
+        let key = SymmetricKey(data: try #require(Data(base64Encoded: creds.pushKey)))
+        let threadID = HMAC<SHA256>.authenticationCode(for: Data("95588".utf8), using: key)
+            .map { String(format: "%02x", $0) }.joined().prefix(16)
+
+        // 来电：VoIP 推送，带 collapse-id，不排队。
+        let call = try JSONSerialization.jsonObject(
+            with: try await admin("admin/call", #"{"from":"+8613800138000","ring_seconds":30}"#)) as? [String: Any]
+        let callID = try #require(call?["id"] as? String)
+        let voipEntry = try #require(try await pushes().last {
+            ($0["payload"] as? [String: Any])?["call_id"] as? String == callID && $0["kind"] as? String == "voip"
+        })
+        let voipDelivery = try delivery(voipEntry, for: creds)
+        try await client.hangUpCall(id: callID)
+
+        guard mode == "dry-run" else {
+            #expect(smsDelivery["status"] as? String == "off")
+            #expect(voipDelivery["status"] as? String == "off")
+            return
+        }
+        let smsRequest = try #require(smsDelivery["request"] as? [String: Any])
+        let smsHeaders = try #require(smsRequest["headers"] as? [String: String])
+        #expect(smsHeaders["apns-push-type"] == "alert")
+        #expect(smsHeaders["apns-topic"] == "com.example.simlink")
+        #expect(smsHeaders["apns-priority"] == "10")
+        #expect(smsHeaders["authorization"] == "bearer <JWT 已隐藏>")
+        #expect((smsRequest["url"] as? String)?.hasPrefix("https://api.sandbox.push.apple.com/3/device/cdcd") == true)
+        let smsPayload = try #require(smsRequest["payload"] as? [String: Any])
+        let aps = try #require(smsPayload["aps"] as? [String: Any])
+        #expect((aps["alert"] as? [String: String])?["body"] == "新短信")
+        #expect(aps["thread-id"] as? String == String(threadID))
+        let smsJSON = String(decoding: try JSONSerialization.data(withJSONObject: smsPayload), as: UTF8.self)
+        #expect(!smsJSON.contains("95588") && !smsJSON.contains("482913"))
+
+        let voipRequest = try #require(voipDelivery["request"] as? [String: Any])
+        let voipHeaders = try #require(voipRequest["headers"] as? [String: String])
+        #expect(voipHeaders["apns-push-type"] == "voip")
+        #expect(voipHeaders["apns-topic"] == "com.example.simlink.voip")
+        #expect(voipHeaders["apns-priority"] == "10")
+        #expect(voipHeaders["apns-expiration"] == "0")
+        #expect(voipHeaders["apns-collapse-id"] == callID)
+        let jwt = try #require(voipDelivery["jwt"] as? [String: Any])
+        #expect(jwt["segments"] as? Int == 3)
+        #expect((jwt["header"] as? [String: String])?["alg"] == "ES256")
+        #expect((jwt["header"] as? [String: String])?["kid"]?.isEmpty == false)
+        #expect((jwt["claims"] as? [String: Any])?["iat"] is Int)
+        #expect(jwt["signature_bytes"] as? Int == 64)
+
+        // dry-run 里以 dead 结尾的 token 模拟 410 Unregistered：从设备记录里清掉，下一条就跳过。
+        try await client.updateDevice(DeviceInfo(voipToken: String(repeating: "ab", count: 30) + "dead"))
+        let test = try JSONSerialization.jsonObject(with: try await admin("admin/push-test", #"{"kinds":["voip"]}"#))
+        let gone = try delivery(try #require(((test as? [String: Any])?["pushes"] as? [[String: Any]])?.first), for: creds)
+        #expect(gone["http"] as? Int == 410 && gone["token_removed"] as? Bool == true)
+        let again = try JSONSerialization.jsonObject(with: try await admin("admin/push-test", #"{"kinds":["voip"]}"#))
+        let skipped = try delivery(try #require(((again as? [String: Any])?["pushes"] as? [[String: Any]])?.first), for: creds)
+        #expect(skipped["status"] as? String == "skipped")
+    }
+
+    /// `?settle=1`：mock 等正在发的推送都有了结果再返回，这边不用轮询。
+    func pushLog() async throws -> (apns: String, pushes: [[String: Any]]) {
+        let obj = try JSONSerialization.jsonObject(with: try await admin("admin/pushes?settle=1")) as? [String: Any]
+        return (obj?["apns"] as? String ?? "", obj?["pushes"] as? [[String: Any]] ?? [])
+    }
+
+    func pushes() async throws -> [[String: Any]] {
+        try await pushLog().pushes
+    }
+
+    /// 一条推送记录里发给这台设备的那一份（mock 里可能还有前面用例配对的设备）。
+    func delivery(_ entry: [String: Any], for creds: Credentials) throws -> [String: Any] {
+        try #require((entry["deliveries"] as? [[String: Any]])?.first { $0["device_id"] as? String == creds.deviceID })
     }
 
     @Test func outgoingCallFlow() async throws {

@@ -7,6 +7,7 @@ import Synchronization
 enum CallsLog {
     static let manager = Logger(subsystem: "SimlinkKit", category: "calls")
     static let simulated = Logger(subsystem: "SimlinkKit", category: "calls.simulated")
+    static let push = Logger(subsystem: "SimlinkKit", category: "calls.push")
 }
 
 /// 长期订阅任务的持有者：自身释放时取消全部任务，

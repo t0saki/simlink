@@ -146,6 +146,15 @@ public final class CallManager {
         return true
     }
 
+    /// 这通电话是否正由这里处理（还没结束，或正在决定接不接）。
+    /// VoIP 推送的处理据此判断：重复推送来的同一通会由这里向系统认领，不能被当成多余的补报结束掉。
+    public func isHandling(callID: String) -> Bool {
+        let id = callID.lowercased()
+        if pendingIncomingIDs.contains(id) { return true }
+        guard let s = state, s.session.id == id else { return false }
+        return s.session.isLive
+    }
+
     // MARK: - 去电
 
     /// 发起去电。前置检查不通过时抛 `CallStartError`，不建立 session；
@@ -212,6 +221,7 @@ public final class CallManager {
         }
         s.transportHasCall = true
         if isLive(s) {
+            systemUI.reportOutgoingConnecting(callID: callID)
             if s.session.isMuted { transport.setMuted(true, callID: callID) }
         } else {
             // 请求在途时用户已经挂断：这时才能真正取消。
@@ -221,7 +231,7 @@ public final class CallManager {
 
     // MARK: - 来电
 
-    /// 报告一通来自 VoIP 推送的来电（以后的 PushKit 适配器调用；事件流来的来电由这里自己处理）。
+    /// 报告一通来自 VoIP 推送的来电（由 `VoIPPushCoordinator` 调用；事件流来的来电由这里自己处理）。
     ///
     /// 返回时已经向 `SystemCallUI` 报告完毕（PushKit 回调要等它返回再调 completion），
     /// 注册、`callReady`、等 INVITE 在后台继续。同一 callID 重复报告是安全的。
@@ -295,6 +305,8 @@ public final class CallManager {
         case .busy(let callID):
             CallsLog.manager.info("通话中又来一通 \(shortID(callID), privacy: .public)，拒掉")
             remember(callID)
+            // 推送回调里可能已为它预报告（比如事件流先到、核对期间推送才到），不收掉的话系统界面会一直响。
+            systemUI.releaseIncoming(callID: callID)
             rejectOnServer(callID)
             return .rejectedBusy
         case .verifyFirst(let live, let request):
@@ -325,6 +337,14 @@ public final class CallManager {
         let callID = s.session.id
         do {
             try await systemUI.reportIncoming(callID: callID, peer: s.session.peer)
+        } catch SystemCallUIError.filteredSilently {
+            // 勿扰、专注模式：用户没看到来电，不能记成拒接。用 hangup 让服务端记未接、照常发未接来电通知（3.8）。
+            CallsLog.manager.info("来电被系统静默过滤 \(shortID(callID), privacy: .public)，按未接结束")
+            remember(callID)
+            if !s.session.phase.isEnded { s.session.phase = .ended(.missed) }
+            discard(s)
+            Task { await self.hangUpOnServer(callID) }
+            return .rejectedBySystem
         } catch {
             CallsLog.manager.info("系统拒绝了来电 \(shortID(callID), privacy: .public)")
             remember(callID)
@@ -693,6 +713,19 @@ public final class CallManager {
         }
     }
 
+    /// 系统等接听超时：用户点的是接听，按失败结束，用 hangup 而不是 reject（服务端记未接，不让对方以为被拒）。
+    private func answerTimedOut(_ s: CallState) {
+        let callID = s.session.id
+        CallsLog.manager.error("系统接听超时 \(shortID(callID), privacy: .public)")
+        let hadTransport = s.inviteReceived
+        finish(s, .failed("接听超时"))
+        Task {
+            // 先让服务端按未接（或已接通）收尾，再收本地 SIP：反过来的话本地挂断会被记成拒接。
+            await self.hangUpOnServer(callID)
+            if hadTransport { await self.endTransport(callID, .normal) }
+        }
+    }
+
     private func rejectIncoming(_ s: CallState) {
         let callID = s.session.id
         if s.inviteReceived {
@@ -769,6 +802,10 @@ public final class CallManager {
         case .end(let callID):
             guard presentedLiveState?.session.id == callID.lowercased() else { return }
             hangUp()
+        case .answerTimedOut(let callID):
+            guard let s = presentedLiveState, s.session.id == callID.lowercased(),
+                  s.session.direction == .incoming else { return }
+            answerTimedOut(s)
         case .setMuted(let callID, let muted):
             guard presentedLiveState?.session.id == callID.lowercased() else { return }
             setMuted(muted, fromSystem: true)
@@ -776,8 +813,10 @@ public final class CallManager {
             guard presentedLiveState?.session.id == callID.lowercased() else { return }
             sendDTMF(digits)
         case .audioSessionActivated:
+            audioRoute.audioSessionDidChange(isActive: true)
             transport.audioSessionDidChange(isActive: true)
         case .audioSessionDeactivated:
+            audioRoute.audioSessionDidChange(isActive: false)
             transport.audioSessionDidChange(isActive: false)
         }
     }

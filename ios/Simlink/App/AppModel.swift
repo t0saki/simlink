@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SimlinkCalls
 import SimlinkCore
 import SwiftUI
 import UIKit
@@ -34,6 +35,18 @@ final class AppModel {
         var message: String
     }
 
+    /// 会话的变化，推送注册据此开关。
+    enum SessionChange {
+        /// 启动时读到了已有的配对。
+        case restored(Session)
+        /// 刚配对成功。
+        case paired(Session)
+        /// 解除配对或配对失效。
+        case ended
+        /// 读凭据后确认本来就没有配对（启动时，或重启后首次解锁再读）。
+        case notPaired
+    }
+
     /// 用配对链接换凭据。测试里换成假的。
     typealias Pairer = @Sendable (PairingLink, String) async throws -> Credentials
     /// 尽力撤销网关上的一台设备。测试里换成假的。
@@ -65,6 +78,12 @@ final class AppModel {
     @ObservationIgnored let debugLinksEnabled: Bool
     @ObservationIgnored private var isForeground = false
     @ObservationIgnored private var didStart = false
+    @ObservationIgnored private var didLoadCredentials = false
+
+    /// 新会话用的系统通话界面。真机上由 `AppDelegate` 换成全进程共用的 CallKit 适配器。
+    @ObservationIgnored var makeSystemCallUI: @MainActor () -> any SystemCallUI = { InAppCallUI() }
+    /// 会话出现或消失时调用（推送注册、通知权限）。
+    @ObservationIgnored var onSessionChange: (@MainActor (SessionChange) -> Void)?
 
     init(
         credentialStore: any CredentialStore = AppModel.makeCredentialStore(),
@@ -94,11 +113,20 @@ final class AppModel {
 
     // MARK: - 启动
 
-    /// 读凭据，决定进配对引导还是主界面。只执行一次。
+    /// 读凭据并建好会话。只执行一次。
+    ///
+    /// 由 `AppDelegate` 在进程启动时调用，不等界面出现：VoIP 推送可能在后台冷启动 app，那时没有任何界面。
+    func loadCredentialsIfNeeded() {
+        guard !didLoadCredentials else { return }
+        didLoadCredentials = true
+        loadCredentials()
+    }
+
+    /// 界面出现后调用：确保凭据已读，再跑调试用的启动动作。只执行一次。
     func start() async {
         guard !didStart else { return }
         didStart = true
-        loadCredentials()
+        loadCredentialsIfNeeded()
         #if DEBUG
         if debugLinksEnabled { await runDebugLaunchActions() }
         #endif
@@ -113,14 +141,18 @@ final class AppModel {
     private func loadCredentials() {
         do {
             if let credentials = try credentialStore.load() {
-                install(Session.open(credentials: credentials))
+                let session = Session.open(credentials: credentials, systemUI: makeSystemCallUI())
+                install(session)
+                onSessionChange?(.restored(session))
             } else {
                 state = .unpaired
+                onSessionChange?(.notPaired)
             }
         } catch CredentialStoreError.corruptData {
             AppLog.app.error("凭据已损坏，清掉重新配对")
             try? credentialStore.clear()
             state = .unpaired
+            onSessionChange?(.notPaired)
         } catch {
             // 锁屏、数据保护等暂时性错误：凭据还在，删了就得让网关重新出二维码，所以只等着重试。
             AppLog.app.error("暂时读不到凭据：\(String(describing: error), privacy: .public)")
@@ -199,7 +231,7 @@ final class AppModel {
             pairingPhase = .needsNewCode("无法把凭据存进钥匙串。请在网关上重新生成二维码后再配对。")
             return
         }
-        let session = Session.open(credentials: credentials)
+        let session = Session.open(credentials: credentials, systemUI: makeSystemCallUI())
         // 新配对从空库开始，避免混进上一个网关的数据。
         await session.wipeLocalData()
         await session.bootstrap()
@@ -209,6 +241,7 @@ final class AppModel {
         pairingInputError = nil
         navigation.reset()
         install(session)
+        onSessionChange?(.paired(session))
     }
 
     // MARK: - 解除配对
@@ -254,6 +287,34 @@ final class AppModel {
         navigation.reset()
         pairingPhase = .idle
         pendingPairLink = nil
+        onSessionChange?(.ended)
+    }
+
+    // MARK: - VoIP 推送
+
+    /// 推送到达时的状态。解除配对进行中按未配对处理：会话马上就要停掉了。
+    var voipPushReadiness: VoIPPushReadiness {
+        switch state {
+        case .paired: isUnpairing ? .notPaired : .ready
+        case .unpaired: .notPaired
+        case .launching, .credentialsUnavailable: .unavailable
+        }
+    }
+
+    // MARK: - 从系统发起的去电
+
+    /// 从系统"最近通话"、通讯录或 Siri 回拨。和 app 内点按走同一个入口，前置检查照样只提示、可坚持。
+    func handleStartCall(number: String) {
+        guard let session, !isUnpairing else {
+            switch state {
+            case .launching, .credentialsUnavailable:
+                notice = Notice(title: "暂时无法呼叫", message: "暂时读不到配对信息。请解锁 iPhone 后再试。")
+            default:
+                notice = Notice(title: "还没有配对", message: "请先和家里的网关配对，再用 Simlink 打电话。")
+            }
+            return
+        }
+        navigation.placeCall(to: number, in: session)
     }
 
     // MARK: - 外部事件

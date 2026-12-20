@@ -16,10 +16,10 @@ extension View {
 
 /// 来电振铃时要不要由 app 自己画全屏界面。
 ///
-/// 这一轮没有 CallKit（`InAppCallUI`），振铃界面只能自己画。接上 CallKit 后系统负责振铃和锁屏接听，
-/// app 内只在接听之后显示通话界面——到时把这里改成按 `SystemCallUI` 的实现判断。
+/// 用 CallKit 时系统负责振铃和锁屏接听，app 内再画一个振铃界面就成了两套界面同时响，
+/// 所以只在接听之后显示通话界面。模拟器上没有 CallKit（`InAppCallUI`），振铃界面只能自己画。
 enum InAppCallScreenPolicy {
-    static let showsIncomingRinging = true
+    static var showsIncomingRinging: Bool { !CallUIMode.usesCallKit }
 
     static func showsScreen(for call: CallSession) -> Bool {
         call.phase != .incomingRinging || showsIncomingRinging

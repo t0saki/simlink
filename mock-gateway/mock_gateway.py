@@ -2,8 +2,9 @@
 """SIM 网关小服务的 mock。
 
 单文件、只用标准库（Python 3.9+）、状态全在内存里，重启即重置。
-只模拟 HTTPS 接口这一侧；不会真的发 APNs 推送（本该发的推送会打印出来，
-并可从 GET /admin/pushes 取到）。SIP 一侧用 /mock/sip/* 的假信令通道代替。
+只模拟 HTTPS 接口这一侧；SIP 一侧用 /mock/sip/* 的假信令通道代替。
+推送：给了 --apns-* 四个参数时经 APNs 真发（借系统的 curl 和 openssl），
+否则只记录（GET /admin/pushes 可查）。
 
 除 /admin/* 和 /mock/* 外，这里的行为就是真实服务端要实现的样子，
 正式的接口文档见仓库根目录 docs/api.md。
@@ -11,12 +12,18 @@
 
 import argparse
 import base64
+import copy
+import hashlib
+import hmac
 import json
+import os
 import queue
 import re
 import secrets
 import select
 import socket
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -108,10 +115,216 @@ class ApiError(Exception):
         self.extra = extra or {}
 
 
+# ---------- APNs（docs/api.md 第 5 节） ----------
+
+APNS_HOSTS = {"sandbox": "https://api.sandbox.push.apple.com", "production": "https://api.push.apple.com"}
+# APNs 要求 provider token 不超过 1 小时、也不能频繁换（20 分钟内换会 TooManyProviderTokenUpdates）
+APNS_TOKEN_REUSE_S = 50 * 60
+APNS_TOKEN_MIN_AGE_S = 20 * 60
+# 这两种结果说明 token 已作废，继续用只会一直失败
+APNS_DEAD_TOKEN = {"BadDeviceToken", "Unregistered"}
+HEX_TOKEN = re.compile(r"[0-9a-f]{16,200}", re.ASCII)
+BUNDLE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,150}", re.ASCII)
+
+
+def b64url(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def mask(token):
+    """日志里的 token 只留前后各 4 位。"""
+    t = token or ""
+    return t[:4] + "…" + t[-4:] if len(t) > 8 else "…"
+
+
+def mask_number(peer):
+    """日志里不出现完整号码。"""
+    return peer[:3] + "…" + peer[-2:] if len(peer) > 5 else ("…" if peer else "")
+
+
+def der_to_raw_signature(der):
+    """openssl 给的 ECDSA 签名是 DER（SEQUENCE{INTEGER r, INTEGER s}），JWS 的 ES256 要的是 r‖s 各 32 字节。"""
+    def length(i):
+        n = der[i]
+        if n < 0x80:
+            return n, i + 1
+        k = n & 0x7F
+        return int.from_bytes(der[i + 1:i + 1 + k], "big"), i + 1 + k
+
+    if not der or der[0] != 0x30:
+        raise ValueError("不是 DER SEQUENCE")
+    _, i = length(1)
+    out = b""
+    for _ in range(2):
+        if der[i] != 0x02:
+            raise ValueError("不是 DER INTEGER")
+        n, i = length(i + 1)
+        v = der[i:i + n].lstrip(b"\x00")  # 正数最高位为 1 时 DER 会补一个 0x00
+        i += n
+        if len(v) > 32:
+            raise ValueError("整数超过 32 字节")
+        out += v.rjust(32, b"\x00")
+    return out
+
+
+def curl_quote(s):
+    """curl 配置文件里的带引号参数：只需转义反斜杠和双引号（负载用 ensure_ascii，不含换行）。"""
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+class ApnsSetupError(Exception):
+    pass
+
+
+class Apns:
+    """经 APNs 发推送。标准库没有 HTTP/2 客户端，借系统 curl --http2 发；JWT（ES256）借系统 openssl 签。
+
+    JWT 和请求头只经 stdin 交给 curl（--config -），不出现在进程参数里，也从不打印。
+    mode：off（只记录）、dry-run（打印将要发出的请求，不连 Apple）、live。
+    """
+
+    hosts = APNS_HOSTS  # 测试里换成本地地址
+
+    def __init__(self, key_path=None, key_id=None, team_id=None, topic=None, env=None, dry_run=False,
+                 openssl="openssl", curl="curl", clock=time.time):
+        self.key_path, self.key_id, self.team_id, self.topic = key_path, key_id, team_id, topic
+        self.env = env
+        self.openssl, self.curl, self.clock = openssl, curl, clock
+        self.missing = [n for n, v in (("--apns-key", key_path), ("--apns-key-id", key_id),
+                                       ("--apns-team-id", team_id), ("--apns-topic", topic)) if not v]
+        self.mode = "off" if self.missing else ("dry-run" if dry_run else "live")
+        self._lock = threading.Lock()
+        self._jwt = None
+        self._jwt_at = 0.0
+        self.signed = 0  # 签过几次，测试用来确认 token 被复用
+
+    @property
+    def enabled(self):
+        return self.mode != "off"
+
+    def check(self):
+        """启动时签一次，密钥不对立刻报错，而不是等第一通来电才发现。"""
+        if not os.path.isfile(self.key_path):
+            raise ApnsSetupError("读不到 --apns-key 指定的文件")
+        self.jwt()
+
+    # ---------- provider token ----------
+
+    def _sign(self):
+        header = {"alg": "ES256", "kid": self.key_id}
+        claims = {"iss": self.team_id, "iat": int(self.clock())}
+        signing_input = "%s.%s" % (b64url(json.dumps(header, separators=(",", ":")).encode()),
+                                   b64url(json.dumps(claims, separators=(",", ":")).encode()))
+        try:
+            p = subprocess.run([self.openssl, "dgst", "-sha256", "-sign", self.key_path],
+                               input=signing_input.encode(), capture_output=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            raise ApnsSetupError("调用 openssl 失败")
+        if p.returncode != 0:
+            raise ApnsSetupError("openssl 签名失败：--apns-key 应是 App Store Connect 下载的 .p8（P-256 私钥）")
+        try:
+            sig = der_to_raw_signature(p.stdout)
+        except (ValueError, IndexError):
+            raise ApnsSetupError("openssl 输出的签名格式不对：--apns-key 应是 P-256 私钥")
+        self.signed += 1
+        return signing_input + "." + b64url(sig)
+
+    def jwt(self):
+        with self._lock:
+            if self._jwt is None or self.clock() - self._jwt_at >= APNS_TOKEN_REUSE_S:
+                self._jwt = self._sign()
+                self._jwt_at = self.clock()
+            return self._jwt
+
+    def token_expired(self):
+        """APNs 说 ExpiredProviderToken：够 20 分钟才换（再早换会被拒），否则多半是本机时钟不准。"""
+        with self._lock:
+            if self._jwt is not None and self.clock() - self._jwt_at >= APNS_TOKEN_MIN_AGE_S:
+                self._jwt = None
+
+    def jwt_summary(self):
+        """dry-run 给测试看的 JWT 结构（不含签名本身）。"""
+        parts = self.jwt().split(".")
+
+        def dec(s):
+            return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+        return {"segments": len(parts), "header": json.loads(dec(parts[0])),
+                "claims": json.loads(dec(parts[1])), "signature_bytes": len(dec(parts[2]))}
+
+    # ---------- 请求 ----------
+
+    def request(self, kind, token, env, topic, payload, collapse_id=None):
+        """kind 为 voip 或 alert。返回将要发出的请求（不含 authorization）。"""
+        if kind == "voip":
+            headers = {
+                "apns-push-type": "voip",
+                "apns-topic": topic + ".voip",
+                "apns-priority": "10",
+                # 0 = 只投递一次、不在 APNs 排队：来电过了就没意义，晚到的反而会让 iOS 闪一下来电
+                "apns-expiration": "0",
+            }
+        else:
+            headers = {
+                "apns-push-type": "alert",
+                "apns-topic": topic,
+                "apns-priority": "10",
+                # 手机离线时 APNs 留一天，回到网络后还能看到
+                "apns-expiration": str(int(self.clock()) + 86400),
+            }
+        if collapse_id:
+            headers["apns-collapse-id"] = collapse_id
+        return {"url": "%s/3/device/%s" % (self.hosts[env], token), "headers": headers, "payload": payload}
+
+    def curl_config(self, req, jwt):
+        lines = ["url = " + curl_quote(req["url"]), "http2", "silent", "show-error",
+                 "connect-timeout = 5", "max-time = 10", "request = POST",
+                 "header = " + curl_quote("authorization: bearer " + jwt),
+                 "header = " + curl_quote("content-type: application/json")]
+        lines += ["header = " + curl_quote("%s: %s" % kv) for kv in req["headers"].items()]
+        lines.append("data-binary = " + curl_quote(json.dumps(req["payload"], separators=(",", ":"))))
+        lines.append("write-out = " + curl_quote("\\n%{http_code} %header{apns-unique-id}"))
+        return "\n".join(lines) + "\n"
+
+    def send(self, req):
+        """同步发一条，返回 {status, http, reason, apns_unique_id}；调用方放在后台线程里。"""
+        if self.mode == "dry-run":
+            return {"status": "dry-run", "http": None, "reason": None}
+        try:
+            jwt = self.jwt()
+        except ApnsSetupError as e:
+            return {"status": "error", "http": None, "reason": str(e)}
+        try:
+            # -q 必须是第一个参数：不读用户的 ~/.curlrc（里面的 fail、trace、proxy 会改结果或把 JWT 写出去）
+            p = subprocess.run([self.curl, "-q", "--config", "-"], input=self.curl_config(req, jwt).encode(),
+                               capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            return {"status": "error", "http": None, "reason": "curl 没有按时返回"}
+        out = p.stdout.decode("utf-8", "replace")
+        body, _, tail = out.rpartition("\n")
+        code, _, unique_id = tail.partition(" ")
+        if p.returncode != 0 or not code.isdigit() or code == "000":
+            # curl 的报错里不会有 token（token 只在 URL 路径里，curl 报错只带主机名），保险起见再遮一遍
+            err = p.stderr.decode("utf-8", "replace").strip().splitlines()
+            reason = (err[-1] if err else "curl 退出码 %d" % p.returncode).replace(req["url"], "<url>")
+            return {"status": "error", "http": None, "reason": reason}
+        reason = None
+        if body.strip():
+            try:
+                reason = json.loads(body).get("reason")
+            except (ValueError, AttributeError):
+                reason = body.strip()[:100]
+        if reason == "ExpiredProviderToken":
+            self.token_expired()
+        return {"status": "sent" if code == "200" else "rejected", "http": int(code), "reason": reason,
+                "apns_unique_id": unique_id.strip() or None}
+
+
 class Store:
-    def __init__(self, cfg):
+    def __init__(self, cfg, apns=None):
         self.cfg = cfg
+        self.apns = apns or Apns()
         self.lock = threading.RLock()
+        self.push_settled = threading.Condition(self.lock)  # 有推送拿到发送结果时通知（/admin/pushes?settle=1 在等）
         self.devices = {}  # token -> device
         self.subs = {}  # SSE 订阅者的队列 -> 设备 id（假 SIP 的 INVITE 只发给对应设备的连接）
         self.reset()
@@ -130,6 +343,7 @@ class Store:
             # call_id -> {"invites": {device_id: 收到 INVITE 的事件流连接}, "owner": device_id}，不进通话记录
             self.call_meta = {}
             self.pushes = []
+            self.push_seq = 0
             self.modem = {
                 "online": True,
                 "operator": "CHINA MOBILE",
@@ -160,13 +374,92 @@ class Store:
         missed = sum(1 for c in self.calls.values() if c["result"] == "missed" and not c["seen"])
         return unread + missed
 
-    def push(self, kind, payload):
-        """记录一条本该发出的 APNs 推送。"""
+    def push(self, kind, payload, peer=None, collapse_id=None):
+        """记录一条推送；配了 APNs 时给每台上报过对应 token 的设备各发一条（后台线程，不阻塞请求线程）。
+
+        kind：voip 发往 voip_token，alert 发往 apns_token（docs/api.md 第 5 节）。
+        peer 只用来给每台设备算 thread-id（不能放明文号码）。返回 (记录, 发送线程)。
+        """
+        field = "voip_token" if kind == "voip" else "apns_token"
+        jobs = []
         with self.lock:
-            entry = {"ts": now_ms(), "kind": kind, "payload": payload}
+            self.push_seq += 1
+            entry = {"id": self.push_seq, "ts": now_ms(), "kind": kind, "payload": payload,
+                     "apns": self.apns.mode, "deliveries": []}
+            for dev in self.devices.values():
+                info = dev["info"]
+                token = info.get(field)
+                d = {"device_id": dev["device_id"]}
+                entry["deliveries"].append(d)
+                if not isinstance(token, str) or not token:
+                    d.update(status="skipped", reason="设备没上报 %s" % field)
+                    continue
+                d["token"] = mask(token)
+                if not HEX_TOKEN.fullmatch(token):
+                    d.update(status="skipped", reason="%s 不是小写十六进制" % field)
+                    continue
+                if not self.apns.enabled:
+                    d.update(status="off", reason="未配置 APNs，只记录")
+                    continue
+                env = self.apns.env or info.get("push_env")
+                if env not in APNS_HOSTS:
+                    env = "sandbox"  # 设备没报时按开发包算：Debug 包的 token 只在 sandbox 有效
+                bundle = info.get("bundle_id")
+                topic = bundle if isinstance(bundle, str) and BUNDLE_ID.fullmatch(bundle) else self.apns.topic
+                p = payload
+                if kind == "alert" and peer is not None:
+                    p = copy.deepcopy(payload)
+                    key = base64.b64decode(dev["push_key"])
+                    p["aps"]["thread-id"] = hmac.new(key, peer.encode(), hashlib.sha256).hexdigest()[:16]
+                req = self.apns.request(kind, token, env, topic, p, collapse_id)
+                d.update(env=env, topic=req["headers"]["apns-topic"], status="pending")
+                jobs.append((d, dev, field, token, req))
             self.pushes.append(entry)
             del self.pushes[:-200]
-        log("[push:%s]" % kind, json.dumps(payload, ensure_ascii=False))
+        skipped = sum(1 for d in entry["deliveries"] if d["status"] == "skipped")
+        what = " ".join(filter(None, (payload.get("type"), payload.get("call_id") or payload.get("id"))))
+        log("[push:%s] %s：%d 台设备待发%s%s" % (
+            kind, what, len(jobs), "，%d 台跳过（没有 %s）" % (skipped, field) if skipped else "",
+            "" if self.apns.enabled else "（未配置 APNs，只记录）"))
+        threads = []
+        for job in jobs:
+            t = threading.Thread(target=self._deliver, args=(kind,) + job, daemon=True)
+            t.start()
+            threads.append(t)
+        return entry, threads
+
+    def _deliver(self, kind, d, dev, field, token, req):
+        if self.apns.mode == "dry-run":
+            shown = dict(req["headers"], authorization="bearer <JWT 已隐藏>")
+            payload = dict(req["payload"])
+            if "from" in payload:
+                payload["from"] = mask_number(payload["from"])
+            log("[apns dry-run] POST %s %s %s" % (req["url"].replace(token, mask(token)),
+                                                 json.dumps(shown, ensure_ascii=False),
+                                                 json.dumps(payload, ensure_ascii=False)))
+            result = {"status": "dry-run", "http": None, "reason": None,
+                      "request": {"url": req["url"].replace(token, mask(token)),
+                                  "headers": shown, "payload": req["payload"]}}
+            try:
+                result["jwt"] = self.apns.jwt_summary()
+            except ApnsSetupError as e:
+                result.update(status="error", reason=str(e))
+            if token.endswith("dead"):
+                # dry-run 里模拟 APNs 说 token 已失效，好测清理逻辑
+                result.update(status="rejected", http=410, reason="Unregistered")
+        else:
+            result = self.apns.send(req)
+        removed = False
+        with self.lock:
+            d.update(result)
+            if (result.get("http") == 410 or result.get("reason") in APNS_DEAD_TOKEN) and dev["info"].get(field) == token:
+                del dev["info"][field]
+                d["token_removed"] = removed = True
+            self.push_settled.notify_all()
+        log("[apns] %s %s %s %s -> %s%s%s" % (
+            kind, dev["device_id"], mask(token), d["env"], result.get("http") or result["status"],
+            " " + result["reason"] if result.get("reason") else "",
+            "（token 已作废，已从设备记录里清掉）" if removed else ""))
 
     def after(self, seconds, fn, *args):
         t = threading.Timer(seconds, fn, args)
@@ -195,16 +488,17 @@ class Store:
             }
             self._put_message(m)
             if notify:
+                # alert 里只放占位文案，发件人和正文不经 Apple 明文传（docs/api.md 5.2）。
+                # mock 不带 enc：标准库没有 AES-GCM。
                 self.push("alert", {
                     "aps": {
-                        "alert": {"title": peer, "body": body},
+                        "alert": {"title": "新短信", "body": "新短信"},
                         "mutable-content": 1,
                         "sound": "default",
                         "badge": self.badge(),
-                        "thread-id": peer,
                     },
-                    "v": 1, "type": "sms", "id": m["id"], "peer": peer, "ts": m["ts"],
-                })
+                    "v": 1, "type": "sms", "id": m["id"],
+                }, peer=peer)
             return m
 
     def send_sms(self, to, body, client_id):
@@ -311,7 +605,8 @@ class Store:
             self._set_in_call(True)
             self.call_meta[c["id"]] = {"invites": {}}
             self._put_call(c, live=True)
-            self.push("voip", {"v": 1, "type": "call", "call_id": c["id"], "from": peer, "ts": c["start_ts"]})
+            self.push("voip", {"v": 1, "type": "call", "call_id": c["id"], "from": peer, "ts": c["start_ts"]},
+                      collapse_id=c["id"])
         self.after(ring_seconds, self._ring_timeout, c["id"])
         return c
 
@@ -386,12 +681,12 @@ class Store:
             if c["result"] == "missed":
                 self.push("alert", {
                     "aps": {
-                        "alert": {"title": "未接来电", "body": c["peer"] or "未知号码"},
+                        "alert": {"title": "未接来电", "body": "未接来电"},
                         "mutable-content": 1,
                         "sound": "default",
                         "badge": self.badge(),
                     },
-                    "v": 1, "type": "call_missed", "call_id": c["id"], "peer": c["peer"], "ts": c["start_ts"],
+                    "v": 1, "type": "call_missed", "call_id": c["id"],
                 })
             return c
 
@@ -719,8 +1014,13 @@ def put_device(h):
     h.device["info"].update(h.body)
     if isinstance(h.body.get("name"), str) and h.body["name"]:
         h.device["name"] = h.body["name"]
-    shown = {k: (v[:8] + "…" if k.endswith("_token") and isinstance(v, str) else v) for k, v in h.body.items()}
+    shown = {k: (mask(v) if k.endswith("_token") and isinstance(v, str) else v) for k, v in h.body.items()}
     log("[device] %s 上报 %s" % (h.device["device_id"], json.dumps(shown, ensure_ascii=False)))
+    for k in ("apns_token", "voip_token"):
+        v = h.body.get(k)
+        if v is not None and not (isinstance(v, str) and HEX_TOKEN.fullmatch(v)):
+            # 只提示不拒收；发推送时会跳过这个 token
+            log("[device] %s 的 %s 不是小写十六进制，发推送时会跳过" % (h.device["device_id"], k))
     return None
 
 
@@ -972,8 +1272,42 @@ def admin_modem(h):
 
 @route("GET", "/admin/pushes", auth=False)
 def admin_pushes(h):
-    with h.store.lock:
-        return {"pushes": list(h.store.pushes)}
+    """?settle=1：等正在发的推送都有了结果（最多 15 秒）再返回，测试不用自己轮询。"""
+    s = h.store
+    with s.lock:
+        if h.query.get("settle") == "1":
+            s.push_settled.wait_for(
+                lambda: all(d["status"] != "pending" for e in s.pushes for d in e["deliveries"]), timeout=15)
+        return {"apns": s.apns.mode, "pushes": copy.deepcopy(s.pushes)}
+
+
+@route("POST", "/admin/push-test", auth=False)
+def admin_push_test(h):
+    """给每台已配对设备各发一条测试推送，等发送结果一起返回，用来排查 APNs 配置。
+
+    VoIP 测试推送带一个不存在的 call_id：app 会报一通来电（系统来电界面闪一下），ready 得到 404 后立刻结束。
+    """
+    kinds = h.body.get("kinds", ["voip", "alert"])
+    if not isinstance(kinds, list) or not kinds or not set(kinds) <= {"voip", "alert"}:
+        raise ApiError(400, "bad_request", "kinds 只能是 voip、alert 的组合")
+    s = h.store
+    entries, threads = [], []
+    if "voip" in kinds:
+        cid = str(uuid.uuid4())
+        e, t = s.push("voip", {"v": 1, "type": "call", "call_id": cid, "from": "", "ts": now_ms()}, collapse_id=cid)
+        entries.append(e)
+        threads += t
+    if "alert" in kinds:
+        e, t = s.push("alert", {"aps": {"alert": {"title": "Simlink 推送测试", "body": "看到这条说明普通推送通了"},
+                                        "sound": "default"},
+                                "v": 1, "type": "test"})
+        entries.append(e)
+        threads += t
+    deadline = time.monotonic() + 20
+    for t in threads:
+        t.join(max(0, deadline - time.monotonic()))
+    with s.lock:
+        return {"apns": s.apns.mode, "pushes": copy.deepcopy(entries)}
 
 
 @route("POST", "/admin/reset", auth=False)
@@ -993,7 +1327,21 @@ def main():
     ap.add_argument("--latency-ms", type=int, default=0, help="给每个 /v1 和 /mock 请求加的延迟，模拟跨境链路")
     ap.add_argument("--block-emergency", action="store_true",
                     help="拒绝经网关拨紧急号码（去电返回 403 emergency_blocked）；默认不拒绝")
+    g = ap.add_argument_group("APNs（四个都给了才真发推送，否则只记录）")
+    g.add_argument("--apns-key", metavar="P8", help="APNs 认证密钥 AuthKey_<KEYID>.p8 的路径（放仓库外）")
+    g.add_argument("--apns-key-id", metavar="ID", help="这把密钥的 Key ID")
+    g.add_argument("--apns-team-id", metavar="ID", help="开发者账号的 Team ID")
+    g.add_argument("--apns-topic", metavar="BUNDLE_ID", help="app 的 bundle id；设备上报了 bundle_id 时以设备为准")
+    g.add_argument("--apns-env", choices=sorted(APNS_HOSTS), help="固定用哪个环境；缺省按设备上报的 push_env（没报按 sandbox）")
+    g.add_argument("--apns-dry-run", action="store_true", help="只打印将要发出的请求（不含 JWT），不连 Apple")
     a = ap.parse_args()
+
+    apns = Apns(a.apns_key, a.apns_key_id, a.apns_team_id, a.apns_topic, a.apns_env, a.apns_dry_run)
+    if apns.enabled:
+        try:
+            apns.check()
+        except ApnsSetupError as e:
+            sys.exit("APNs 配置有误：%s" % e)
 
     base = (a.public_url or "http://127.0.0.1:%d" % a.port).rstrip("/")
     u = base64.urlsafe_b64encode(base.encode()).decode().rstrip("=")
@@ -1005,7 +1353,7 @@ def main():
         "latency_ms": max(0, a.latency_ms),
         "block_emergency": a.block_emergency,
     }
-    Handler.store = Store(cfg)
+    Handler.store = Store(cfg, apns)
 
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
     srv.daemon_threads = True
@@ -1015,6 +1363,16 @@ def main():
         log("每个 /v1、/mock 请求额外延迟 %d ms" % cfg["latency_ms"])
     if cfg["block_emergency"]:
         log("拒绝经网关拨紧急号码")
+    env = a.apns_env or "按设备上报的 push_env"
+    if apns.mode == "live":
+        log("APNs 已配置：topic %s，环境 %s；推送会真的发出" % (a.apns_topic, env))
+    elif apns.mode == "dry-run":
+        log("APNs dry-run：topic %s，环境 %s；只打印将要发出的请求，不连 Apple" % (a.apns_topic, env))
+    elif len(apns.missing) < 4 or a.apns_dry_run:
+        log("未配置 APNs，推送只打印：缺 %s（--apns-dry-run 也要这四个，可以用临时生成的测试密钥）"
+            % "、".join(apns.missing))
+    else:
+        log("未配置 APNs，推送只打印（GET /admin/pushes 可查）")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

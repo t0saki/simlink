@@ -47,6 +47,7 @@ final class FakeGatewayClient: GatewayClient {
         var records: [String: CallRecord] = [:]
         /// 设置后 `call(id:)` 一律抛它（模拟网络错误）；否则查不到时抛 404。
         var lookupError: GatewayError?
+        var lookupGate: Gate?
     }
 
     private let state = Mutex(State())
@@ -70,6 +71,10 @@ final class FakeGatewayClient: GatewayClient {
 
     func setLookupError(_ error: GatewayError?) {
         state.withLock { $0.lookupError = error }
+    }
+
+    func setLookupGate(_ gate: Gate?) {
+        state.withLock { $0.lookupGate = gate }
     }
 
     func setHangUpError(_ error: GatewayError?) {
@@ -101,10 +106,12 @@ final class FakeGatewayClient: GatewayClient {
     }
 
     func call(id: String) async throws -> CallRecord {
-        let (record, error) = state.withLock { s in
+        let gate = state.withLock { s in
             s.lookedUpIDs.append(id)
-            return (s.records[id], s.lookupError)
+            return s.lookupGate
         }
+        await gate?.wait()
+        let (record, error) = state.withLock { s in (s.records[id], s.lookupError) }
         if let error { throw error }
         guard let record else { throw GatewayError.server(status: 404, code: "not_found", message: "") }
         return record
@@ -219,6 +226,7 @@ final class FakeSystemUI: SystemCallUI {
         case incoming(String, PeerID?)
         case peerUpdated(String, PeerID)
         case outgoingStarted(String, PeerID)
+        case outgoingConnecting(String)
         case connected(String)
         case answering(String)
         case muted(String, Bool)
@@ -259,6 +267,7 @@ final class FakeSystemUI: SystemCallUI {
         if let outgoingError { throw outgoingError }
     }
 
+    func reportOutgoingConnecting(callID: String) { reports.append(.outgoingConnecting(callID)) }
     func reportConnected(callID: String) { reports.append(.connected(callID)) }
     func reportAnswering(callID: String) { reports.append(.answering(callID)) }
     func reportMuted(callID: String, isMuted: Bool) { reports.append(.muted(callID, isMuted)) }
@@ -270,7 +279,10 @@ struct RouteFailure: Error {}
 @MainActor
 final class FakeAudioRoute: AudioRouteControlling {
     private(set) var history: [Bool] = []
+    private(set) var audioSessionHistory: [Bool] = []
     var shouldFail = false
+
+    func audioSessionDidChange(isActive: Bool) { audioSessionHistory.append(isActive) }
 
     func setSpeakerEnabled(_ enabled: Bool) throws {
         if shouldFail { throw RouteFailure() }

@@ -1,0 +1,125 @@
+import Foundation
+import SimlinkCore
+import UIKit
+import UserNotifications
+import os
+
+/// 普通通知（新短信、未接来电）：申请权限、注册远程通知、前台展示和点按跳转。
+///
+/// 权限被拒只影响这类通知的展示，VoIP 来电走 PushKit + CallKit，不受影响。
+@MainActor
+final class NotificationCoordinator: NSObject {
+    private let center = UNUserNotificationCenter.current()
+    private let push: PushCenter
+    /// 用户点了系统通知：交给 app 决定切到哪个 tab。
+    var onOpen: (@MainActor (RemoteNotificationKind) -> Void)?
+    /// 当前会话的事件流是否连着。连着时 app 内能实时看到新短信，前台就不再弹系统通知。
+    var isEventStreamConnected: @MainActor () -> Bool = { false }
+
+    private static let log = Logger(subsystem: AppLog.subsystem, category: "notifications")
+
+    init(push: PushCenter) {
+        self.push = push
+        super.init()
+    }
+
+    /// 必须在 didFinishLaunching 返回前设好代理，否则点通知冷启动 app 时收不到那次点按。
+    func install() {
+        center.delegate = self
+        refreshPermission()
+    }
+
+    /// 配对成功后申请。已经问过的话系统不会再弹。
+    func requestPermission() {
+        Task {
+            do {
+                let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+                Self.log.info("通知权限：\(granted ? "已允许" : "未允许", privacy: .public)")
+            } catch {
+                Self.log.error("申请通知权限失败：\(String(describing: type(of: error)), privacy: .public)")
+            }
+            refreshPermission()
+        }
+    }
+
+    func refreshPermission() {
+        Task {
+            let status = await center.notificationSettings().authorizationStatus
+            push.setNotificationPermission(Self.permission(status))
+        }
+    }
+
+    func registerForRemoteNotifications() {
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    func unregisterForRemoteNotifications() {
+        UIApplication.shared.unregisterForRemoteNotifications()
+    }
+
+    /// 角标跟着本地的未读数走：推送只在来消息时设角标，读掉之后没有推送来降它。
+    func setBadgeCount(_ count: Int) {
+        let log = Self.log
+        center.setBadgeCount(count) { error in
+            if error != nil { log.error("设置角标失败") }
+        }
+        // 全读完了，通知中心里那些也都过时了。
+        if count == 0 { center.removeAllDeliveredNotifications() }
+    }
+
+    /// 解除配对：角标和已送达的通知都属于旧网关。
+    func clearBadgeAndDelivered() {
+        setBadgeCount(0)
+    }
+
+    /// app 在前台时系统通知怎么展示。
+    static func foregroundOptions(
+        for kind: RemoteNotificationKind, eventStreamConnected: Bool
+    ) -> UNNotificationPresentationOptions {
+        // 事件流断着（网关 HTTPS 入口不通、正在重连）时 app 内看不到新短信，系统通知是唯一的提示，照常弹。
+        guard eventStreamConnected else { return [.banner, .list, .sound, .badge] }
+        switch kind {
+        // app 内已有新短信横幅。
+        case .sms: return []
+        // 来电界面已经收掉，留一条在通知中心。
+        case .missedCall: return [.list]
+        // 推送测试等：照常弹，方便确认推送通了。
+        case .other: return [.banner, .list]
+        }
+    }
+
+    static func permission(_ status: UNAuthorizationStatus) -> PushCenter.NotificationPermission {
+        switch status {
+        case .notDetermined: .notDetermined
+        case .denied: .denied
+        case .authorized, .ephemeral: .authorized
+        case .provisional: .provisional
+        @unknown default: .unknown
+        }
+    }
+}
+
+extension NotificationCoordinator: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        let kind = RemoteNotificationKind(userInfo: notification.request.content.userInfo)
+        return await foregroundOptions(for: kind)
+    }
+
+    private func foregroundOptions(for kind: RemoteNotificationKind) -> UNNotificationPresentationOptions {
+        Self.foregroundOptions(for: kind, eventStreamConnected: isEventStreamConnected())
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let kind = RemoteNotificationKind(userInfo: response.notification.request.content.userInfo)
+        let opened = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+        Task { @MainActor in
+            if opened { self.onOpen?(kind) }
+        }
+        completionHandler()
+    }
+}

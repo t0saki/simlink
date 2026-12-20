@@ -199,8 +199,8 @@ public enum CallAvailability: Hashable, Sendable {
     }
 }
 
-/// `CallManager.reportIncoming` 的处理结果。以后的 PushKit 适配器据此决定
-/// 是否还要自己向 CallKit 补报一通：只有 `PKVoIPPushMetadata.mustReport` 为 true 时才需要（docs/api.md 5.1）。
+/// `CallManager.reportIncoming` 的处理结果。`VoIPPushCoordinator` 据此决定
+/// 是否还要结束已经补报给 CallKit 的那通：只有 `PKVoIPPushMetadata.mustReport` 为 true 时才会补报（docs/api.md 5.1）。
 public enum IncomingCallOutcome: Hashable, Sendable {
     /// 已向 `SystemCallUI` 报告并开始振铃（或报告后发现已结束并随即报告结束）。
     case reported

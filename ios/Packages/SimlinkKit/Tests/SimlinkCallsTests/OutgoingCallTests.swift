@@ -20,6 +20,7 @@ struct OutgoingCallTests {
         await h.until("去电已发出") { h.transport.startedCallIDs == [session.id] }
         #expect(h.transport.calls.prefix(2) == [.register, .startCall(number: Harness.caller, callID: session.id)])
         #expect(h.ui.reports.first == .outgoingStarted(session.id, Harness.caller))
+        await h.until("向系统报告正在连接") { h.ui.reports.contains(.outgoingConnecting(session.id)) }
 
         h.transport.emit(.remoteRinging(callID: session.id))
         await h.until("对方振铃") { h.phase == .remoteRinging }
