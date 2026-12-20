@@ -1,0 +1,9 @@
+// 所有构建配置共用。个人签名信息放 Local.xcconfig（已被 gitignore），例如：
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   SIMLINK_BUNDLE_ID = com.example.simlink
+
+SIMLINK_BUNDLE_ID = io.github.t0saki.simlink
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+#include? "Local.xcconfig"

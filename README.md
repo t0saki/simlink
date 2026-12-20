@@ -1,0 +1,158 @@
+# Simlink
+
+把一张插在家里 4G 模块上的国内 SIM 卡，"搬"到人在海外的 iPhone 上：收发这张卡的短信、接打这张卡的电话。
+
+```
+iPhone（Simlink app）
+   │  HTTPS：短信、同步、事件流、配对
+   │  SIP over TLS + SRTP：通话
+   ▼
+公网入口（反向隧道）
+   ▼
+家里的服务器：网关小服务 + Asterisk + 4G 模块（插着 SIM 卡）
+```
+
+app 只给一个人、一张卡用。界面照着系统自带的"信息"和"电话"做，支持折叠屏 iPhone 的分栏布局。
+
+## 仓库结构
+
+```
+docs/api.md               app 与网关之间的接口约定（HTTPS、事件流、推送负载、通话编排）
+mock-gateway/             网关的替身：单个 Python 文件，无依赖，带种子数据和造数据的管理接口
+ios/
+  project.yml             XcodeGen 工程描述（.xcodeproj 不入库）
+  Config/                 Base.xcconfig、Info.plist；个人签名放 Local.xcconfig（不入库）
+  Simlink/                app 界面代码
+    App/                  启动、配对状态、会话（Session）、导航状态、草稿、分栏容器、调试深链
+    DesignSystem/         共用组件和格式：头像、验证码胶囊、状态行、时间格式、触感、剪贴板
+    Features/             Pairing / Messages / Calls / Settings
+  SimlinkTests/           app 层的单元测试（配对状态机、调试深链开关、横幅判定）
+  SimlinkUITests/         跨功能的界面测试（真实点按）
+  Packages/SimlinkKit/    业务逻辑（Swift 包，带单元测试）
+    SimlinkCore           模型、号码分类与格式、网关客户端、配对、事件流、Keychain、验证码识别
+    SimlinkStore          本地库（GRDB）、同步引擎、发短信与各种写操作
+    SimlinkCalls          通话状态机（CallManager）和接 SIP / CallKit 的接缝
+```
+
+## 跑起来（模拟器 + mock）
+
+需要：Xcode 27（iOS 27.1 SDK 及以上）、[XcodeGen](https://github.com/yonaskolb/XcodeGen)、Python 3.9+。
+
+以下命令都在仓库根目录执行，可以按顺序整段粘贴（mock 那一步要另开一个终端）。
+
+```sh
+# 1. 装 XcodeGen
+brew install xcodegen
+
+# 2. 起 mock 网关（另开一个终端，日志里能看到每个请求）。只给本机模拟器用时监听回环地址就够了；
+#    监听 0.0.0.0 时，有的 Mac（开着防火墙）在 mock 刚启动的十几秒内连本机也会超时
+python3 mock-gateway/mock_gateway.py --host 127.0.0.1 --port 8800
+
+# 3. 生成工程并构建到模拟器（产物在 ios/build，已被 gitignore）
+(cd ios && xcodegen generate)
+xcodebuild -project ios/Simlink.xcodeproj -scheme Simlink \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath ios/build build
+
+# 4. 启动模拟器、安装并自动配对（-pairLink 只在 DEBUG 构建、未配对时生效）
+xcrun simctl boot "iPhone 18 Pro" 2>/dev/null; open -a Simulator || true   # 只是打开模拟器窗口，打不开不影响后面
+APP=ios/build/Build/Products/Debug-iphonesimulator/Simlink.app
+xcrun simctl install "iPhone 18 Pro" "$APP"
+xcrun simctl launch "iPhone 18 Pro" "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" \
+  -pairLink "$(curl -s http://127.0.0.1:8800/admin/pair | python3 -c 'import json,sys;print(json.load(sys.stdin)["link"])')"
+```
+
+模拟器里已经配对过别的网关（比如换过端口）时 `-pairLink` 会被忽略：先解除配对（设置页，或 `xcrun simctl openurl "iPhone 18 Pro" simlink://debug/unpair`）再启动一次。
+
+也可以直接用 Xcode 打开 `ios/Simlink.xcodeproj` 运行，然后在配对页粘贴 mock 启动时打印的 `simlink://pair?...` 链接。
+
+造数据（更多见 `mock-gateway/README.md`）：
+
+```sh
+curl -X POST http://127.0.0.1:8800/admin/sms  -d '{"from":"95588","body":"【工商银行】验证码 482913，5分钟内有效。"}'
+curl -X POST http://127.0.0.1:8800/admin/call -d '{"from":"+8613800138000","ring_seconds":30}'
+curl -X POST http://127.0.0.1:8800/admin/modem -d '{"online":false}'
+```
+
+测试（同样在仓库根目录执行）：
+
+```sh
+# 业务逻辑
+(cd ios/Packages/SimlinkKit && swift test)
+# 对着 mock 跑的集成测试（默认跳过；会重置 mock 的数据）
+(cd ios/Packages/SimlinkKit && SIMLINK_MOCK_URL=http://127.0.0.1:8800 swift test --filter MockGatewayIntegration)
+# app 单元测试 + 界面测试。界面测试需要 mock 在 8800 端口运行；
+# 别的端口：在命令前加 TEST_RUNNER_SIMLINK_MOCK_URL=http://127.0.0.1:<端口>
+xcodebuild test -project ios/Simlink.xcodeproj -scheme Simlink \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath ios/build
+```
+
+### 真机
+
+在 `ios/Config/Local.xcconfig`（已被 gitignore）里填自己的签名信息，然后重新 `xcodegen generate`：
+
+```
+DEVELOPMENT_TEAM = ABCDE12345
+SIMLINK_BUNDLE_ID = com.example.simlink
+```
+
+真机访问 mock 时，去掉 `--host 127.0.0.1`，用 `--public-url http://<电脑的局域网地址>:8800` 启动 mock，让配对链接里带上手机能访问到的地址。正式环境的网关地址只来自配对二维码，app 里不写死任何域名。
+
+自己日常用的包建议用 Release 配置安装：Xcode 里 Product → Scheme → Edit Scheme → Run → Build Configuration 选 Release。
+Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这些入口也默认关闭（任何网页、app 都能打开 `simlink://` 链接，
+而调试深链不经确认就能发短信、拨号、解除配对）；确实要在真机上调试时，在 scheme 的启动参数里加 `-enableDebugLinks YES`。
+
+## 调试深链（仅 DEBUG 构建，默认只在模拟器上生效）
+
+用 `xcrun simctl openurl booted "<链接>"` 触发。号码参数按手输规则规范化，`+` 要写成 `%2B`。
+真机上的 Debug 包默认不理这些链接，要带启动参数 `-enableDebugLinks YES` 才开（`-pairLink` 也受这个开关管）。
+
+| 链接 | 作用 |
+|---|---|
+| `simlink://debug/tab/<messages\|calls\|settings>` | 切换 tab |
+| `simlink://debug/thread?peer=<号码>` | 打开会话 |
+| `simlink://debug/compose[?peer=<号码>]` | 写新信息 |
+| `simlink://debug/home` | 回到会话列表 |
+| `simlink://debug/draft?peer=<号码>&text=<文字>[&repeat=N]` | 写草稿并打开会话 |
+| `simlink://debug/press-send` | 按一下当前对话页的发送按钮 |
+| `simlink://debug/send?peer=<号码>&body=<文字>` | 直接发出一条（不经过输入框） |
+| `simlink://debug/search?q=<词>` | 会话搜索（q 为空即清除） |
+| `simlink://debug/retry?peer=<号码>` / `retry-now?peer=` | 对最后一条失败消息弹"重新发送 / 删除" / 直接重发 |
+| `simlink://debug/delete-thread?peer=<号码>[&confirm=1]` | 删除会话（弹确认 / 直接删） |
+| `simlink://debug/read?peer=<号码>` | 标为已读 |
+| `simlink://debug/select-text?peer=<号码>` | 对最后一条消息打开"选择文本" |
+| `simlink://debug/scroll-top` | 对话页滚到顶部 |
+| `simlink://debug/recipient?text=<文字>` | 新信息页的收件人输入 |
+| `simlink://debug/keypad[?number=<号码>]` | 打开拨号盘（可预填） |
+| `simlink://debug/dial?number=<号码>` | 发起去电（与点"呼叫"同一入口） |
+| `simlink://debug/calls/select?index=<n>` / `?id=<通话 ID>` | 选中一条通话记录 |
+| `simlink://debug/calls/deselect` / `calls/closekeypad` | 取消选中 / 收起拨号盘 |
+| `simlink://debug/calls/dismiss` / `calls/insist` | 对去电前的提示选"取消" / 选"仍然呼叫"（紧急号码即"经网关拨打"） |
+| `simlink://debug/calls/filter?missed=<0\|1>` | 最近通话只看未接 |
+| `simlink://debug/call/<answer\|decline\|hangup\|minimize\|expand>` | 操作当前通话 |
+| `simlink://debug/call/dtmf?digits=<0-9*#>` | 通话中按键 |
+| `simlink://debug/call/<mute\|speaker>?on=<0\|1>` / `call/keypad?show=<0\|1>` | 静音、扬声器、按键音键盘 |
+| `simlink://debug/layout?mode=<split\|compact\|auto>` | 强制两栏 / 单栏，用来在 iPad 上模拟折叠屏的展开、折叠 |
+| `simlink://debug/unpair` | 解除配对 |
+
+## 现状
+
+已经做了：
+
+- 配对（扫码或粘贴链接）、解除配对、授权失效后回到配对页。
+- 短信：会话列表、验证码 / 取件码在列表和横幅里一键复制、对话、发送状态与失败重试、草稿（杀掉 app 也不丢）、搜索（点结果定位到那条）、删除（先确认）、新信息（可从通讯录选人）。
+- 电话：最近通话、未接筛选、详情、拨号盘、去电和来电的全屏界面（静音、扬声器、按键音、收起成顶部条）。
+- 不替用户做决定：紧急号码（建议用系统电话）、模块离线、VoLTE 未注册、疑似短信通道号、看起来是固话的短信收件人，
+  都只给提示，用户坚持就照做，结果以网关为准。只有物理上做不到的才不提供：没有号码可拨可回的（字母发件人、隐藏号码），
+  以及模块同一时刻只能有一通电话。
+- 离线可看：本地库缓存全部短信和通话记录；模块离线、网关连不上、同步失败时列表顶部有提示。
+- 宽屏两栏、窄屏单栏；切换时选中的会话、输入到一半的文字、进行中的通话都不丢（状态都在 app 级模型和数据库里）。
+- 深色模式、动态字体、VoiceOver 标签；日志不记短信正文和完整号码，不接任何统计上报。
+
+还没做（下一步）：
+
+- **真实 SIP 栈**：现在通话走 mock 的假信令（`SimulatedCallTransport`），没有声音。接 linphone 或 PJSIP 时实现 `CallTransport` 即可。
+- **PushKit / CallKit**：来电唤醒和系统来电界面。接缝是 `SystemCallUI`（现在是 app 内界面 `InAppCallUI`）。
+- **通知服务扩展与推送解密**：推送正文用配对时下发的密钥加密（见 `docs/api.md`），扩展负责解密、显示联系人姓名、突出验证码。
+- 真实网关服务端（照 `docs/api.md` 和 mock 的行为实现）。
+
+接口细节见 [docs/api.md](docs/api.md)。

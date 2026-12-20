@@ -1,0 +1,435 @@
+import Foundation
+import Observation
+import SimlinkCalls
+import SimlinkCore
+import SimlinkStore
+import UIKit
+import os
+
+/// 一次配对期间的全部对象。配对成功（或启动时读到凭据）时创建，解除配对时丢弃。
+///
+/// 界面通过 `@Environment(Session.self)` 拿到它：读这里的可观察属性，
+/// 数据列表直接用 `database.observe*`，写操作走 `messages` / `calls`。
+@MainActor
+@Observable
+final class Session {
+    let credentials: Credentials
+    let client: HTTPGatewayClient
+    let events: GatewayEventStream
+    let database: AppDatabase
+    let sync: SyncEngine
+    let messages: MessageService
+    let calls: CallManager
+    let drafts: DraftStore
+
+    // MARK: 可观察状态
+
+    /// 缓存的网关状态（含模块状态）；从没取到过为 nil。
+    private(set) var gatewayStatus: GatewayStatus?
+    /// 缓存的网关配置（SIP 密码已置空）；从没取到过为 nil。
+    private(set) var gatewayConfig: GatewayConfig?
+    private(set) var syncState: SyncEngine.State = .idle(lastSuccess: nil)
+    private(set) var connectionState: GatewayEventStream.ConnectionState = .stopped
+    private(set) var unreadMessageCount = 0
+    private(set) var unseenMissedCallCount = 0
+    /// 设置页"刷新"进行中。
+    private(set) var isRefreshingInfo = false
+    /// 最近一次手动刷新状态失败的原因；成功后清空。
+    private(set) var lastRefreshError: String?
+
+    /// token 被网关拒绝时调用一次。由 `AppModel` 设置。
+    @ObservationIgnored var onUnauthorized: (@MainActor () -> Void)?
+
+    @ObservationIgnored private var observers: [Task<Void, Never>] = []
+    @ObservationIgnored private let modem = ModemAvailability()
+    @ObservationIgnored private(set) var isForeground = false
+    @ObservationIgnored private var didReportUnauthorized = false
+    @ObservationIgnored private var isShutDown = false
+    /// 会话自己发起的后台任务（同步、刷新、恢复发件、上报设备）。shutdown 时取消并等它们结束。
+    @ObservationIgnored private var work: [UUID: Task<Void, Never>] = [:]
+
+    // MARK: - 创建
+
+    /// 打开文件库并创建会话。库打不开时退回内存库（只丢离线缓存，功能照常）。
+    static func open(credentials: Credentials) -> Session {
+        let database: AppDatabase
+        do {
+            database = try AppDatabase(path: databaseURL.path)
+        } catch {
+            AppLog.session.error("打开数据库失败，改用内存库：\(String(describing: error), privacy: .public)")
+            // 内存库不会失败；真失败说明进程状态已经坏了。
+            database = try! AppDatabase.inMemory()
+        }
+        return Session(credentials: credentials, database: database)
+    }
+
+    /// 放 Application Support：不进"文件"app。凭据是 ThisDeviceOnly，换机恢复后会要求重新配对并清库。
+    static var databaseURL: URL {
+        URL.applicationSupportDirectory.appending(path: "Simlink", directoryHint: .isDirectory)
+            .appending(path: "simlink.sqlite")
+    }
+
+    init(credentials: Credentials, database: AppDatabase) {
+        self.credentials = credentials
+        self.database = database
+        let client = HTTPGatewayClient(credentials: credentials)
+        let events = GatewayEventStream(credentials: credentials)
+        self.client = client
+        self.events = events
+        sync = SyncEngine(client: client, events: events, database: database)
+        messages = MessageService(client: client, database: database)
+        drafts = DraftStore(database: database)
+
+        let modem = modem
+        calls = CallManager(
+            client: client,
+            events: events,
+            transport: Self.makeCallTransport(client: client, events: events),
+            systemUI: InAppCallUI(),
+            audioRoute: NoopAudioRoute(),
+            availability: { modem.availability }
+        )
+        calls.onCallEnded = { [weak self] call in self?.callDidEnd(call) }
+        startObserving()
+    }
+
+    /// 接真实 SIP 栈（linphone）时替换这里；这一轮用 mock 的假信令通道。
+    private static func makeCallTransport(client: HTTPGatewayClient, events: GatewayEventStream) -> any CallTransport {
+        SimulatedCallTransport(signaling: client, events: events)
+    }
+
+    // MARK: - 便捷属性
+
+    /// 设置页显示的网关地址。
+    var gatewayHost: String { credentials.baseURL.displayHost }
+
+    var modemStatus: ModemStatus? { gatewayStatus?.modem }
+
+    /// 本机（SIM 卡）号码；还没拿到配置时为 nil。
+    var simNumber: PeerID? {
+        guard let number = gatewayConfig?.sim.number, !number.isEmpty else { return nil }
+        return number
+    }
+
+    var lastSyncDate: Date? {
+        switch syncState {
+        case .idle(let lastSuccess): lastSuccess
+        default: nil
+        }
+    }
+
+    // MARK: - 操作
+
+    /// 立刻同步一次，返回时已追平或失败。
+    func syncNow() async {
+        await sync.syncNow()
+    }
+
+    /// 重新拉取网关状态和配置并落库（界面通过观察流看到结果）。
+    /// 放进 `work` 里跑：解除配对时能被取消并等到结束，迟到的响应不会写回已清空的库。
+    func refreshGatewayInfo() async {
+        await spawn { await $0.performRefresh() }.value
+    }
+
+    private func performRefresh() async {
+        isRefreshingInfo = true
+        defer { isRefreshingInfo = false }
+        let client = client
+        do {
+            async let status = client.status()
+            async let config = client.config()
+            let (s, c) = try await (status, config)
+            guard !isShutDown else { return }
+            try await database.saveGatewayStatus(s)
+            try await database.saveGatewayConfig(c)
+            lastRefreshError = nil
+        } catch GatewayError.unauthorized {
+            reportUnauthorized()
+        } catch {
+            lastRefreshError = ErrorText.describe(error)
+        }
+    }
+
+    /// 配对成功后、进主界面前：先拉配置和状态，再做首次同步。
+    func bootstrap() async {
+        await refreshGatewayInfo()
+        await sync.syncNow()
+    }
+
+    /// 发起去电。号码会先规范化（手输的 `138 0013 8000` → `+8613800138000`）。
+    @discardableResult
+    func startCall(to number: String, allowing overrides: CallStartOverrides = []) throws(CallStartError) -> CallSession {
+        try calls.startOutgoing(to: PeerInput.normalize(number), allowing: overrides)
+    }
+
+    // MARK: - 前后台
+
+    /// 回到前台：恢复数据库、连事件流、同步、恢复没发完的短信、确保 SIP 已注册。
+    func enterForeground() {
+        guard !isShutDown else { return }
+        if isForeground {
+            // 已在前台（比如从控制中心回来）：只在断线等待时催一下重连。
+            if case .waitingToReconnect = events.state { events.reconnectNow() }
+            return
+        }
+        isForeground = true
+        AppDatabase.resumeAll()
+        spawn { await $0.sync.start() }
+        if case .waitingToReconnect = events.state {
+            events.reconnectNow()
+        } else {
+            events.start()
+        }
+        spawn { session in
+            await session.sync.syncNow()
+            await session.reconcileCalls()
+            await session.messages.resumeInterruptedSends()
+        }
+        spawn { session in
+            do {
+                try await session.calls.ensureRegistered()
+            } catch {
+                AppLog.session.error("SIP 注册失败：\(ErrorText.describe(error), privacy: .public)")
+            }
+        }
+    }
+
+    /// 进后台：没有通话时停事件流、注销 SIP、挂起数据库（避免 0xDEAD10CC）。
+    /// 有通话时什么都不做，等通话结束后在 `callDidEnd` 里再收尾。
+    func enterBackground() {
+        guard isForeground, !isShutDown else { return }
+        isForeground = false
+        guard !calls.hasLiveCall else { return }
+        suspendForBackground()
+    }
+
+    private func suspendForBackground() {
+        let backgroundTask = BackgroundTask(name: "simlink.suspend") {
+            // 时间到了还没收尾完：直接挂起数据库，宁可让进行中的写失败也不能被系统杀。
+            AppDatabase.suspendAll()
+        }
+        events.stop()
+        Task {
+            await drafts.flush()
+            await sync.stop()
+            _ = await calls.unregisterIfIdle()
+            // 收尾期间又回到前台的话不能再挂起。
+            if !isForeground, !calls.hasLiveCall { AppDatabase.suspendAll() }
+            backgroundTask.end()
+        }
+    }
+
+    private func callDidEnd(_ call: CallSession) {
+        guard !isShutDown else { return }
+        // 通话记录以服务端为准，结束后拉一次。
+        spawn { await $0.sync.syncNow() }
+        if !isForeground, !isShutDown {
+            Task {
+                // onCallEnded 与 hasLiveCall 清零在同一轮里，等一拍再判断。
+                await Task.yield()
+                if !isForeground, !calls.hasLiveCall { suspendForBackground() }
+            }
+        }
+    }
+
+    /// 和网关对账通话（`CallManager.reconcile`）：先用 `server_ts` 校正时钟，再交出本地库里还没结束的通话。
+    private func reconcileCalls() async {
+        guard !isShutDown else { return }
+        let sentAt = Date()
+        if let status = try? await client.status() {
+            calls.serverClockOffset = CallManager.clockOffset(
+                serverTimestamp: status.serverTimestamp, sentAt: sentAt, receivedAt: Date())
+        }
+        // 读库失败也照样核对本地通话。
+        let unfinished = (try? await database.calls())?.filter { $0.result == nil } ?? []
+        await calls.reconcile(unfinished: unfinished)
+    }
+
+    // MARK: - 结束
+
+    /// 停掉所有后台活动，并等进行中的同步、发信提交、刷新都收尾。之后这个对象不再可用，也不会再写库。
+    func shutdown() async {
+        guard !isShutDown else { return }
+        isShutDown = true
+        for task in observers { task.cancel() }
+        observers.removeAll()
+        calls.hangUp()
+        events.stop()
+        // 挂起的库上写入会失败，先恢复，让下面的收尾和之后的清库都能完成。
+        AppDatabase.resumeAll()
+        await drafts.close()
+        await sync.shutdown()
+        await messages.cancelAll()
+        let pending = Array(work.values)
+        work.removeAll()
+        for task in pending { task.cancel() }
+        for task in pending { await task.value }
+        await calls.unregisterIfIdle()
+    }
+
+    /// 解除配对前挂断进行中的通话，并等网关那边确认这通已结束（最多 `timeout`）。
+    /// 吊销 token 之后挂断请求会被 401 拒掉，服务端的通话就成了没人管的孤儿。
+    func endCallsBeforeUnpair(timeout: Duration = .seconds(3)) async {
+        guard calls.hasLiveCall else { return }
+        let callID = calls.current?.id
+        calls.hangUp()
+        guard let callID else { return }
+        let client = client
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if let record = try? await client.call(id: callID), record.result != nil { return }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        AppLog.session.error("解除配对前没等到网关确认通话结束")
+    }
+
+    /// 向网关报一次设备名和 app 版本（docs/api.md 2.3）。失败不影响使用，下次启动再报。
+    func reportDevice() {
+        let info = DeviceInfo(name: UIDevice.current.name, appVersion: Self.appVersion)
+        spawn { session in
+            do {
+                try await session.client.updateDevice(info)
+            } catch {
+                AppLog.session.error("上报设备信息失败：\(ErrorText.describe(error), privacy: .public)")
+            }
+        }
+    }
+
+    /// "1.0 (12)"：版本号加构建号，与设置页一致。
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+
+    /// 起一个受会话管理的任务：shutdown 时会被取消并等它结束。已 shutdown 时不再起新任务。
+    @discardableResult
+    private func spawn(_ operation: @escaping @MainActor (Session) async -> Void) -> Task<Void, Never> {
+        guard !isShutDown else { return Task {} }
+        let id = UUID()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await operation(self)
+            self.work[id] = nil
+        }
+        work[id] = task
+        return task
+    }
+
+    /// 告诉网关解除配对（token 立即失效）。失败返回可读原因，本机照样解除。
+    func revokeOnGateway() async -> String? {
+        do {
+            try await client.unpair()
+            return nil
+        } catch GatewayError.unauthorized {
+            return nil
+        } catch {
+            return ErrorText.describe(error)
+        }
+    }
+
+    /// 删掉本地全部数据（短信、通话记录、草稿、缓存）。
+    func wipeLocalData() async {
+        do {
+            try await database.wipe()
+        } catch {
+            AppLog.session.error("清空数据库失败：\(String(describing: error), privacy: .public)")
+        }
+    }
+
+    // MARK: - 观察
+
+    private func startObserving() {
+        let database = database
+        observe({ database.observeUnreadMessageCount() }) { $0.unreadMessageCount = $1 }
+        observe({ database.observeUnseenMissedCallCount() }) { $0.unseenMissedCallCount = $1 }
+        observe({ database.observeGatewayConfig() }) { $0.gatewayConfig = $1 }
+        observe({ database.observeGatewayStatus() }) { session, status in
+            session.gatewayStatus = status
+            session.modem.status = status?.modem
+        }
+
+        let eventStates = events.stateUpdates()
+        observers.append(Task { [weak self] in
+            for await state in eventStates {
+                guard let self else { return }
+                self.connectionState = state
+                if state == .unauthorized { self.reportUnauthorized() }
+                // 事件流不补发断线期间的事件：重连后同步完再对账通话。
+                if state == .connected {
+                    Task {
+                        await self.sync.syncNow()
+                        await self.reconcileCalls()
+                    }
+                }
+            }
+        })
+        let syncStates = sync.stateUpdates()
+        observers.append(Task { [weak self] in
+            for await state in syncStates {
+                guard let self else { return }
+                self.syncState = state
+                if state == .unauthorized { self.reportUnauthorized() }
+            }
+        })
+    }
+
+    /// 订阅一个数据库观察流。流因错误结束时（比如挂起期间读失败）稍后重新订阅。
+    private func observe<T: Sendable>(
+        _ makeStream: @escaping () -> AsyncThrowingStream<T, any Error>,
+        apply: @escaping (Session, T) -> Void
+    ) {
+        observers.append(Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    for try await value in makeStream() {
+                        guard let self else { return }
+                        apply(self, value)
+                    }
+                    return
+                } catch {
+                    AppLog.session.error("数据库观察中断，稍后重试：\(String(describing: error), privacy: .public)")
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+        })
+    }
+
+    private func reportUnauthorized() {
+        guard !didReportUnauthorized, !isShutDown else { return }
+        didReportUnauthorized = true
+        AppLog.session.notice("网关拒绝了 token，回到配对界面")
+        onUnauthorized?()
+    }
+}
+
+/// 去电前置判断用的模块状态。单独成一个对象，是因为 `CallManager` 的闭包要在 `Session` 初始化完成前捕获它。
+@MainActor
+private final class ModemAvailability {
+    var status: ModemStatus?
+
+    /// 还没拿到状态时放行，由网关返回 503 兜底。
+    var availability: CallAvailability {
+        status.map(CallAvailability.init) ?? .available
+    }
+}
+
+/// 向系统多要一点后台时间做收尾。`end()` 可重复调用。
+@MainActor
+private final class BackgroundTask {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(name: String, onExpiration: @escaping @MainActor () -> Void) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            onExpiration()
+            self?.end()
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}

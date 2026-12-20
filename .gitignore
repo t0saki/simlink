@@ -1,0 +1,15 @@
+.DS_Store
+# Xcode / SwiftPM
+*.xcodeproj
+xcuserdata/
+DerivedData/
+# README 里构建命令的产物目录
+ios/build/
+.build/
+.swiftpm/
+*.xcresult
+# 本地签名配置（Team ID、Bundle ID）
+ios/Config/Local.xcconfig
+# Python
+__pycache__/
+*.pyc

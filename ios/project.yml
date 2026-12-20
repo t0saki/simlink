@@ -1,0 +1,145 @@
+# 用 XcodeGen 生成 Simlink.xcodeproj：在 ios/ 下运行 `xcodegen generate`。
+# 源码目录是 Xcode 的同步文件夹，往 Simlink/ 里加删文件不用重新生成工程。
+name: Simlink
+
+options:
+  bundleIdPrefix: io.github.t0saki
+  developmentLanguage: zh-Hans
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "27.1"
+
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    # 与 Xcode 新建 app 工程的默认值一致：app 代码默认在主线程隔离。
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    DEAD_CODE_STRIPPING: YES
+
+packages:
+  SimlinkKit:
+    path: Packages/SimlinkKit
+
+targets:
+  Simlink:
+    type: application
+    platform: iOS
+    deploymentTarget: "27.1"
+    sources:
+      - path: Simlink
+        type: syncedFolder
+    dependencies:
+      - package: SimlinkKit
+        product: SimlinkCore
+      - package: SimlinkKit
+        product: SimlinkStore
+      - package: SimlinkKit
+        product: SimlinkCalls
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIMLINK_BUNDLE_ID)
+        PRODUCT_NAME: Simlink
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: NO
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG $(inherited)
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: Simlink
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleLocalizations: [zh-Hans]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
+            CFBundleURLSchemes: [simlink]
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: 用于在开发时连接局域网内的网关。
+        NSCameraUsageDescription: 用于扫描网关的配对二维码。
+        NSContactsUsageDescription: 用于把号码显示成通讯录里的联系人姓名。号码和通讯录不会离开这台设备。
+        NSMicrophoneUsageDescription: 用于通过家里的 SIM 卡打电话。
+        UIBackgroundModes: [audio, voip]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+
+  # app 层的单元测试（纯函数、AppModel 状态机）。宿主是 app 本身，测试运行时 app 不显示界面、不读凭据。
+  SimlinkTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "27.1"
+    sources:
+      - path: SimlinkTests
+        type: syncedFolder
+    dependencies:
+      - target: Simlink
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIMLINK_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+
+  SimlinkUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "27.1"
+    sources:
+      - path: SimlinkUITests
+        type: syncedFolder
+    dependencies:
+      - target: Simlink
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIMLINK_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        # 测试代码不是 app 代码，不默认主线程隔离（XCTest 的生命周期方法是非隔离的）。
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+
+schemes:
+  Simlink:
+    build:
+      targets:
+        Simlink: all
+        SimlinkTests: [test]
+        SimlinkUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - SimlinkTests
+        - SimlinkUITests
+    run:
+      config: Debug
+    archive:
+      config: Release
