@@ -123,12 +123,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             openNotification(destination)
         case .reply(let request):
             await replier?.reply(request)
-        case .copyCode(let code, let kind):
-            // 和 app 内的验证码胶囊一样：验证码只在本机、过一会儿清掉，取件码要留着用。
-            switch kind {
-            case .verification: Clipboard.copySensitive(code)
-            case .pickup: Clipboard.copy(code)
-            }
         case .callBack(let peer):
             // 和从系统"最近通话"回拨同一个入口：未配对时提示，前置检查照样只提示、可坚持。
             app.navigation.selectedTab = .calls

@@ -40,6 +40,9 @@ struct CallScreen: View {
                             controls(diameter: d)
                                 .padding(.bottom, d * 0.3)
                         }
+                        // 开关按钮的标题比圆宽，一排可能比可用宽度还宽；ScrollView 的内容靠左放，
+                        // 不定宽的话多出来的全溢到右边，整块偏离挂断按钮所在的中线。定宽后溢出左右各一半。
+                        .frame(width: middle.size.width)
                         .frame(minHeight: middle.size.height)
                     }
                     .scrollBounceBehavior(.basedOnSize)

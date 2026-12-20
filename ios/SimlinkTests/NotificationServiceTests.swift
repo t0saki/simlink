@@ -58,9 +58,10 @@ struct NotificationServiceTests {
         #expect(c.threadIdentifier == PushCipher.threadIdentifier(peer: "95588", key: Self.key))
         #expect(c.userInfo["peer"] as? String == "95588")
         #expect(c.userInfo["id"] as? String == "m_27ad30b935f857ee", "原有字段保留")
-        // 服务端不带 category，扩展按内容设：有号码可回、识别出验证码。
-        #expect(c.categoryIdentifier == NotificationCategory.copyCodeAndReply.rawValue)
-        #expect(c.userInfo[NotificationUserInfoKey.code] as? String == "482913")
+        // 服务端不带 category，扩展按内容设：有号码可回就带回复，识别出验证码不另加按钮。
+        #expect(c.categoryIdentifier == NotificationCategory.reply.rawValue)
+        #expect(c.userInfo["code"] == nil)
+        #expect(c.userInfo["code_kind"] == nil)
     }
 
     @Test("查到联系人时标题换成姓名")

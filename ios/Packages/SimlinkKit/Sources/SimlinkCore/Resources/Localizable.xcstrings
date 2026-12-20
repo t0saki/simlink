@@ -73,18 +73,6 @@
         }
       }
     },
-    "复制验证码" : {
-      "comment" : "新短信通知上的操作按钮：把识别出的验证码或取件码复制到剪贴板",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy Code"
-          }
-        }
-      }
-    },
     "未接来电" : {
       "comment" : "未接来电通知的标题",
       "extractionState" : "manual",
@@ -266,7 +254,7 @@
       }
     },
     "验证码" : {
-      "comment" : "验证码的叫法，用在副标题\"验证码 482913\"和\"复制验证码\"里",
+      "comment" : "验证码的叫法，用在通知副标题\"验证码 482913\"和 app 内的\"复制验证码\"按钮里",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

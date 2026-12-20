@@ -22,9 +22,6 @@ struct NotificationResponseActionTests {
     }
 
     let sms: [AnyHashable: Any] = ["type": "sms", "id": "m_1", "peer": "+8613800138000"]
-    let codeSMS: [AnyHashable: Any] = [
-        "type": "sms", "id": "m_1", "peer": "95588", "code": "482913", "code_kind": "verification",
-    ]
     let missed: [AnyHashable: Any] = ["type": "call_missed", "call_id": callID, "peer": "+862158881234"]
 
     @Test("点通知本体：和以前一样打开会话 / 通话详情，没有 peer 时只切 tab")
@@ -49,21 +46,6 @@ struct NotificationResponseActionTests {
         #expect(parse(reply, text: "", userInfo: sms) == .none)
         #expect(parse(reply, text: " \n\t ", userInfo: sms) == .none)
         #expect(parse(reply, text: "好的", userInfo: ["type": "sms"]) == .none)
-    }
-
-    @Test("复制验证码：码和种类来自 userInfo；认不出种类按验证码；没有码不做什么")
-    func copyCode() {
-        let copy = NotificationActionID.copyCode.rawValue
-        #expect(parse(copy, userInfo: codeSMS) == .copyCode("482913", kind: .verification))
-        var pickup = codeSMS
-        pickup["code"] = "3-2-1047"
-        pickup["code_kind"] = "pickup"
-        #expect(parse(copy, userInfo: pickup) == .copyCode("3-2-1047", kind: .pickup))
-        var noKind = codeSMS
-        noKind["code_kind"] = nil
-        #expect(parse(copy, userInfo: noKind) == .copyCode("482913", kind: .verification))
-        #expect(parse(copy, userInfo: sms) == .none)
-        #expect(parse(copy, userInfo: ["type": "sms", "code": ""]) == .none)
     }
 
     @Test("回拨：有号码就回拨；拿不到号码时像点通知本体一样进通话详情（app 反正已经打开了）")
@@ -97,7 +79,7 @@ struct NotificationCategoryRegistrationTests {
         try #require(NotificationCategory.registrations(in: language).first { $0.identifier == c.rawValue })
     }
 
-    @Test("四个类别，标识和扩展写进通知的一致，按钮顺序同 SimlinkCore")
+    @Test("两个类别，标识和扩展写进通知的一致，按钮顺序同 SimlinkCore")
     func identifiers() throws {
         let all = NotificationCategory.registrations(in: .simplifiedChinese)
         #expect(Set(all.map(\.identifier)) == Set(NotificationCategory.allCases.map(\.rawValue)))
@@ -116,14 +98,8 @@ struct NotificationCategoryRegistrationTests {
         #expect(!action.options.contains(.authenticationRequired))
     }
 
-    @Test("复制验证码不打开 app、不要求解锁；回拨打开 app")
-    func otherActions() throws {
-        let copy = try #require(try category(.copyCodeAndReply).actions.first)
-        #expect(copy.title == "复制验证码")
-        #expect(!(copy is UNTextInputNotificationAction))
-        #expect(!copy.options.contains(.foreground))
-        #expect(!copy.options.contains(.authenticationRequired))
-
+    @Test("回拨打开 app")
+    func callBackAction() throws {
         let call = try #require(try category(.callBack).actions.first)
         #expect(call.title == "回拨")
         #expect(call.options.contains(.foreground))
@@ -135,7 +111,6 @@ struct NotificationCategoryRegistrationTests {
         #expect(reply.title == "Reply")
         #expect(reply.textInputPlaceholder == "Text Message")
         #expect(reply.textInputButtonTitle == "Send")
-        #expect(try category(.copyCode, in: .english).actions.map(\.title) == ["Copy Code"])
         #expect(try category(.callBack, in: .english).actions.map(\.title) == ["Call Back"])
     }
 

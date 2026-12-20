@@ -11,7 +11,7 @@ import os
 final class NotificationCoordinator: NSObject {
     private let center = UNUserNotificationCenter.current()
     private let push: PushCenter
-    /// 用户点了系统通知本体或上面的按钮：交给 app 打开对应的会话 / 通话、回复、复制验证码、回拨。
+    /// 用户点了系统通知本体或上面的按钮：交给 app 打开对应的会话 / 通话、回复、回拨。
     /// 返回之后系统才收回给这次操作的后台时间，所以要等处理有了结果再返回。
     var onResponse: (@MainActor (NotificationResponseAction) async -> Void)?
     /// 当前会话的事件流是否连着。连着时 app 内能实时看到新短信，前台就不再弹系统通知。

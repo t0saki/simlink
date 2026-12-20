@@ -36,8 +36,7 @@ public struct PushNotificationContent: Hashable, Sendable {
     public var body: String
     /// 同一个对端的通知分到一组。由 `peer` 派生（见 `PushCipher.threadIdentifier`），不含明文号码。
     public var threadIdentifier: String
-    /// 要写回通知 userInfo 的字段：`peer`，点开通知时据此打开那个会话（见 `NotificationDestination`）；
-    /// 识别出验证码时还有码和它的种类（`NotificationUserInfoKey`），给"复制验证码"用。
+    /// 要写回通知 userInfo 的字段：`peer`，点开通知时据此打开那个会话（见 `NotificationDestination`）。
     public var userInfo: [String: String]
     /// 通知上有哪些操作按钮；nil 表示不设类别。
     public var category: NotificationCategory?
@@ -96,18 +95,13 @@ public struct PushNotificationContent: Hashable, Sendable {
         switch kind {
         case .sms:
             let code = VerificationCode.detect(in: plain.body)
-            var userInfo = ["peer": plain.peer]
-            if let code {
-                userInfo[NotificationUserInfoKey.code] = code.code
-                userInfo[NotificationUserInfoKey.codeKind] = code.kind.userInfoValue
-            }
             return PushNotificationContent(
                 title: who,
                 subtitle: code.map { PushNotificationText.code($0, in: language) } ?? "",
                 body: plain.truncated ? plain.body + PushNotificationText.truncationMark : plain.body,
                 threadIdentifier: thread,
-                userInfo: userInfo,
-                category: .sms(peer: peer, code: code))
+                userInfo: ["peer": plain.peer],
+                category: .sms(peer: peer))
         case .missedCall:
             return PushNotificationContent(
                 title: PushNotificationText.missedCallTitle(in: language),

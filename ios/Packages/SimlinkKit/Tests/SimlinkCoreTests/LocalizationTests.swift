@@ -68,7 +68,6 @@ struct LocalizationTests {
     @Test("通知上的操作按钮按指定语言取")
     func notificationActionsInEnglish() {
         #expect(NotificationActionID.reply.title(in: .english) == "Reply")
-        #expect(NotificationActionID.copyCode.title(in: .english) == "Copy Code")
         #expect(NotificationActionID.callBack.title(in: .english) == "Call Back")
         #expect(NotificationActionID.replyPlaceholder(in: .english) == "Text Message")
         #expect(NotificationActionID.replySendButton(in: .english) == "Send")
