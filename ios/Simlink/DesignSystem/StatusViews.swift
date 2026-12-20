@@ -10,7 +10,7 @@ struct SignalBarsView: View {
         Image(systemName: "cellularbars", variableValue: fraction)
             .symbolRenderingMode(.hierarchical)
             .accessibilityLabel("信号")
-            .accessibilityValue(bars.map { "\($0) 格" } ?? "未知")
+            .accessibilityValue(bars.map { localized("\($0) 格") } ?? localized("未知"))
     }
 
     private var fraction: Double {
@@ -19,7 +19,7 @@ struct SignalBarsView: View {
     }
 }
 
-/// 小圆点 + 文字的状态标签，用在设置页和列表顶部。
+/// 小圆点 + 文字的状态标签，用在设置页和列表顶部。文字原样显示，调用方传已经按界面语言取好的文案。
 struct StatusBadge: View {
     enum Tone {
         case good, warning, bad, neutral
@@ -55,36 +55,36 @@ struct StatusBadge: View {
 
 extension StatusBadge {
     /// 模块在线状态。
-    static func modem(_ status: ModemStatus?) -> StatusBadge {
-        guard let status else { return StatusBadge("未知", tone: .neutral) }
-        if !status.online { return StatusBadge("离线", tone: .bad) }
-        if status.inCall { return StatusBadge("通话中", tone: .warning) }
-        return StatusBadge("在线", tone: .good)
+    static func modem(_ status: ModemStatus?, in language: AppLanguage = .current) -> StatusBadge {
+        guard let status else { return StatusBadge(localized("未知", in: language), tone: .neutral) }
+        if !status.online { return StatusBadge(localized("离线", in: language), tone: .bad) }
+        if status.inCall { return StatusBadge(localized("通话中", in: language), tone: .warning) }
+        return StatusBadge(localized("在线", in: language), tone: .good)
     }
 
     /// 事件流连接状态。
-    static func connection(_ state: GatewayEventStream.ConnectionState) -> StatusBadge {
+    static func connection(_ state: GatewayEventStream.ConnectionState, in language: AppLanguage = .current) -> StatusBadge {
         switch state {
-        case .connected: StatusBadge("已连接", tone: .good)
-        case .connecting: StatusBadge("正在连接", tone: .warning)
-        case .waitingToReconnect: StatusBadge("已断开，稍后重连", tone: .warning)
-        case .stopped: StatusBadge("未连接", tone: .neutral)
-        case .unauthorized: StatusBadge("授权已失效", tone: .bad)
+        case .connected: StatusBadge(localized("已连接", in: language), tone: .good)
+        case .connecting: StatusBadge(localized("正在连接", in: language), tone: .warning)
+        case .waitingToReconnect: StatusBadge(localized("已断开，稍后重连", in: language), tone: .warning)
+        case .stopped: StatusBadge(localized("未连接", in: language), tone: .neutral)
+        case .unauthorized: StatusBadge(localized("授权已失效", in: language), tone: .bad)
         }
     }
 
     /// VoLTE 注册状态。
-    static func volte(_ registered: Bool?) -> StatusBadge {
+    static func volte(_ registered: Bool?, in language: AppLanguage = .current) -> StatusBadge {
         switch registered {
-        case true?: StatusBadge("已注册", tone: .good)
-        case false?: StatusBadge("未注册", tone: .bad)
-        case nil: StatusBadge("未知", tone: .neutral)
+        case true?: StatusBadge(localized("已注册", in: language), tone: .good)
+        case false?: StatusBadge(localized("未注册", in: language), tone: .bad)
+        case nil: StatusBadge(localized("未知", in: language), tone: .neutral)
         }
     }
 }
 
 /// 列表顶部的一行异常提示（模块离线、断线、同步失败、打不了电话）。信息、电话两个列表共用，
-/// 只在有异常时放进列表，正常时不占地方。
+/// 只在有异常时放进列表，正常时不占地方。标题、说明和按钮文字原样显示，调用方传按界面语言取好的文案。
 struct ListNoticeRow: View {
     let systemImage: String
     let tint: Color
@@ -119,7 +119,7 @@ struct ListNoticeRow: View {
 extension ListNoticeRow {
     /// 模块离线。两个列表用同一个图标和标题，说明按各自的影响写。
     static func modemOffline(detail: String) -> ListNoticeRow {
-        ListNoticeRow(systemImage: "antenna.radiowaves.left.and.right.slash", tint: .red, title: "家里的模块离线", detail: detail)
+        ListNoticeRow(systemImage: "antenna.radiowaves.left.and.right.slash", tint: .red, title: localized("家里的模块离线"), detail: detail)
     }
 }
 

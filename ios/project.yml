@@ -94,10 +94,11 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: 用于在开发时连接局域网内的网关。
-        NSCameraUsageDescription: 用于扫描网关的配对二维码。
-        NSContactsUsageDescription: 用于把号码显示成通讯录里的联系人姓名。号码和通讯录不会离开这台设备。
-        NSMicrophoneUsageDescription: 用于通过家里的 SIM 卡打电话。
+        # 用途说明：基础值写英文（和开发区域一致，系统语言都不支持时用它），中英文在 Simlink/Resources/InfoPlist.xcstrings。
+        NSLocalNetworkUsageDescription: Used during development to connect to a gateway on your local network.
+        NSCameraUsageDescription: Used to scan the pairing QR code on your gateway.
+        NSContactsUsageDescription: Used to show phone numbers as names from your contacts. Numbers and contacts never leave this device.
+        NSMicrophoneUsageDescription: Used to make calls through the SIM card at home.
         UIBackgroundModes: [audio, voip]
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -153,7 +154,8 @@ targets:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
         SimlinkSharedKeychainGroup: $(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID).shared
-        NSContactsUsageDescription: 用于把号码显示成通讯录里的联系人姓名。号码和通讯录不会离开这台设备。
+        # 同 app：基础值英文，中英文在 SimlinkNotificationService/InfoPlist.xcstrings。
+        NSContactsUsageDescription: Used to show phone numbers as names from your contacts. Numbers and contacts never leave this device.
 
   # app 层的单元测试（纯函数、AppModel 状态机）。宿主是 app 本身，测试运行时 app 不显示界面、不读凭据。
   SimlinkTests:

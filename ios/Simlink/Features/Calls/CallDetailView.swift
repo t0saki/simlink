@@ -83,8 +83,8 @@ struct CallDetailView: View {
     }
 
     private var resultText: String {
-        guard let result = record.result else { return "进行中" }
-        if result == .answered { return "已接通" }
+        guard let result = record.result else { return localized("进行中") }
+        if result == .answered { return localized("已接通") }
         return CallRecordText.outcome(record)
     }
 
@@ -210,7 +210,7 @@ private struct RecordingSection: View {
 
 /// 详情页顶部的快捷操作（图标在上、文字在下），样式参照系统"通讯录"。
 private struct ActionTile: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     let isEnabled: Bool
     let action: () -> Void

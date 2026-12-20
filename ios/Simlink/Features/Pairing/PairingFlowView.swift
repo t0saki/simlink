@@ -160,7 +160,7 @@ private struct PairingScannerSheet: View {
             }
             .ignoresSafeArea()
             .overlay(alignment: .bottom) {
-                Text(lastRejected == nil ? "对准网关上的配对二维码" : (app.pairingInputError ?? "不是配对二维码"))
+                Text(lastRejected == nil ? localized("对准网关上的配对二维码") : (app.pairingInputError ?? localized("不是配对二维码")))
                     .font(.callout)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)

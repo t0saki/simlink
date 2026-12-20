@@ -120,18 +120,18 @@ struct ThreadRow: View {
 
     private func accessibilityText(code: VerificationCode?) -> String {
         var parts = [directory.displayName(for: peer)]
-        if unreadCount > 0 { parts.append("\(unreadCount) 条未读") }
+        if unreadCount > 0 { parts.append(localized("\(unreadCount) 条未读")) }
         if hasDraft, let draft {
-            parts.append("草稿：\(draft)")
+            parts.append(localized("草稿：\(draft)"))
         } else if let lastMessage {
-            if isFailed { parts.append("未能发送") }
+            if isFailed { parts.append(localized("未能发送")) }
             parts.append(lastMessage.body)
         } else {
-            parts.append("新信息")
+            parts.append(localized("新信息"))
         }
         if let code { parts.append("\(code.kind.label) \(CodeChip.spelledOut(code.code))") }
         if let lastMessage { parts.append(AppFormat.listTimestamp(lastMessage.date)) }
-        return parts.joined(separator: "，")
+        return spokenList(parts)
     }
 
     // MARK: - 验证码

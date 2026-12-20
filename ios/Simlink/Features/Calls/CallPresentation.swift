@@ -322,26 +322,24 @@ struct CallStatusText: View {
         }
     }
 
-    static func text(for call: CallSession) -> String {
+    static func text(for call: CallSession, in language: AppLanguage = .current) -> String {
         switch call.phase {
-        case .incomingRinging: "来电"
-        case .connecting: "正在接通…"
-        case .dialing: "正在呼叫…"
-        case .remoteRinging: "对方振铃中…"
-        case .active: "通话中"
+        // 振铃在通话界面上是一个还在进行的阶段，和"正在呼叫…"一样带省略号；其余阶段沿用包里的叫法。
+        case .remoteRinging: localized("对方振铃中…", in: language)
         case .ended(let reason):
             if let duration = call.duration(), duration >= 1 {
-                "\(reason.displayText) · \(AppFormat.callClock(duration))"
+                "\(reason.displayText(in: language)) · \(AppFormat.callClock(duration))"
             } else {
-                reason.displayText
+                reason.displayText(in: language)
             }
+        case .incomingRinging, .connecting, .dialing, .active: call.phase.displayText(in: language)
         }
     }
 
-    static func spokenStatus(_ call: CallSession) -> String {
+    static func spokenStatus(_ call: CallSession, in language: AppLanguage = .current) -> String {
         if call.phase == .active, let duration = call.duration() {
-            return "通话中，\(AppFormat.callDuration(duration))"
+            return localized("通话中，\(AppFormat.callDuration(duration, in: language))", in: language)
         }
-        return text(for: call)
+        return text(for: call, in: language)
     }
 }

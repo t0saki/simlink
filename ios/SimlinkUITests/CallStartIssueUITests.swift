@@ -24,6 +24,8 @@ final class CallStartIssueUITests: XCTestCase {
         try await Self.admin("/admin/reset")
         app = XCUIApplication()
         app.launchArguments = ["-pairLink", Self.pairLink, "-enableDebugLinks", "YES", "-skipNotificationPrompt", "YES"]
+            // 控件按中文标签找：固定界面语言和地区，不受模拟器语言影响。
+            + ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
         // Duo 外屏上 tab 栏在侧边，不一定是 tabBars，按按钮找。
         XCTAssertTrue(app.buttons["电话"].firstMatch.waitForExistence(timeout: 10), "没有进入主界面")

@@ -167,12 +167,20 @@ final class IncomingBannerCenter {
     }
 
     /// VoiceOver 播报：谁发来的，加上内容摘要；有验证码时直接逐位读码。
-    static func announcement(name: String, body: String, code: VerificationCode?) -> String {
+    static func announcement(
+        name: String, body: String, code: VerificationCode?, in language: AppLanguage = .current
+    ) -> String {
         if let code {
-            return "\(name)发来\(code.kind.label)：\(CodeChip.spelledOut(code.code))"
+            let digits = CodeChip.spelledOut(code.code)
+            // 两种码各写一整句：英文里"a verification code"不能直接套用标签的叫法。
+            return switch code.kind {
+            case .verification: localized("\(name)发来验证码：\(digits)", in: language)
+            case .pickup: localized("\(name)发来取件码：\(digits)", in: language)
+            }
         }
         let summary = body.replacingOccurrences(of: "\n", with: " ")
-        return "\(name)发来新信息：\(summary.count > 60 ? String(summary.prefix(60)) + "…" : summary)"
+        let excerpt = summary.count > 60 ? String(summary.prefix(60)) + "…" : summary
+        return localized("\(name)发来新信息：\(excerpt)", in: language)
     }
 
     private func scheduleDismiss() {
@@ -402,9 +410,9 @@ private struct IncomingBannerView: View {
     }
 
     private var accessibilityText: String {
-        var parts = [directory.displayName(for: banner.peer), "新信息", banner.body]
+        var parts = [directory.displayName(for: banner.peer), localized("新信息"), banner.body]
         if let code = banner.code { parts.append("\(code.kind.label) \(CodeChip.spelledOut(code.code))") }
         parts.append(AppFormat.listTimestamp(banner.date))
-        return parts.joined(separator: "，")
+        return spokenList(parts)
     }
 }

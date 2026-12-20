@@ -107,7 +107,7 @@ struct CallScreen: View {
     // MARK: - 对方信息
 
     private var name: String {
-        guard let peer = call.peer else { return "正在获取号码…" }
+        guard let peer = call.peer else { return localized("正在获取号码…") }
         return directory.displayName(for: peer)
     }
 
@@ -153,6 +153,10 @@ struct CallScreen: View {
             CallStatusText(call: call)
                 .font(.title3)
                 .foregroundStyle(statusColor)
+                // 失败原因可能很长（英文尤其）：居中换行，最多三行，再长就缩小字号。
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .minimumScaleFactor(0.8)
                 .contentTransition(.opacity)
                 .accessibilityLabel("状态")
                 .accessibilityValue(CallStatusText.spokenStatus(call))
@@ -257,6 +261,10 @@ struct CallScreen: View {
 private struct CallRecordButton: View {
     let callID: String
 
+    /// 这里的"录音"是动作（英文 Record），通话详情里的节标题"录音"是名词（Recording）。
+    /// 同一句中文要两种英文，按钮用单独的 key，中文写在 catalog 的 zh-Hans 里。
+    private static let title = LocalizedStringResource("CALL_RECORD_BUTTON", defaultValue: "录音")
+
     @Environment(Session.self) private var session
     @State private var isShowingPermissionAlert = false
 
@@ -272,7 +280,7 @@ private struct CallRecordButton: View {
                     Text("录音中")
                 } else {
                     Image(systemName: "record.circle")
-                    Text("录音")
+                    Text(Self.title)
                 }
             }
             .font(.subheadline.weight(.semibold))
@@ -286,7 +294,7 @@ private struct CallRecordButton: View {
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: isOn)
-        .accessibilityLabel("录音")
+        .accessibilityLabel(Text(Self.title))
         .accessibilityValue(isOn ? "正在录音" : "未录音")
         .accessibilityHint(isOn ? "轻点两下暂停录音" : "轻点两下开始录音")
         .alert("没有麦克风权限", isPresented: $isShowingPermissionAlert) {
@@ -316,7 +324,7 @@ private struct CallRecordButton: View {
 
 /// 接听 / 拒接 / 挂断：实心彩色大圆按钮，文字在下方。
 private struct CallActionButton: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     let color: Color
     let diameter: CGFloat
@@ -344,7 +352,7 @@ private struct CallActionButton: View {
 
 /// 静音 / 拨号键盘 / 扬声器：半透明圆按钮，打开时变成白底黑图标。
 private struct CallToggleButton: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     let diameter: CGFloat
     let isOn: Bool

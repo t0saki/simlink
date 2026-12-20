@@ -1,4 +1,5 @@
 import Foundation
+import SimlinkCore
 import Testing
 @testable import Simlink
 
@@ -8,6 +9,11 @@ struct RecordingStoreTests {
     let directory = TestDirectory.make()
     let a = "c26eaee3-2404-4c2c-be39-a44bc0f511a8"
     let b = "0f6c1d2e-0000-4000-8000-000000000001"
+
+    init() {
+        // 摘要按中文原文断言：固定成简体中文，不受跑测试的模拟器语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
 
     private func write(_ store: RecordingStore, _ callID: String, bytes: Int) throws {
         let url = try store.destination(for: callID)
@@ -82,5 +88,9 @@ struct RecordingStoreTests {
         #expect(RecordingSummaryText.text(count: 0, bytes: 0) == "无")
         #expect(RecordingSummaryText.text(count: 1, bytes: 1_000) == "1 条 · 0.1 MB")
         #expect(RecordingSummaryText.text(count: 3, bytes: 12_340_000) == "3 条 · 12.3 MB")
+        // 英文：条数分单复数。
+        #expect(RecordingSummaryText.text(count: 0, bytes: 0, in: .english) == "None")
+        #expect(RecordingSummaryText.text(count: 1, bytes: 1_000, in: .english) == "1 recording · 0.1 MB")
+        #expect(RecordingSummaryText.text(count: 3, bytes: 12_340_000, in: .english) == "3 recordings · 12.3 MB")
     }
 }

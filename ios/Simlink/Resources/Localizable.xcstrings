@@ -1,6 +1,240 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "%@ 未能发送：" : {
+      "comment" : "列表行里失败消息的前缀，参数是图标",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Not Delivered: "
+          }
+        }
+      }
+    },
+    "%@发来取件码：%@" : {
+      "comment" : "横幅的无障碍播报：发件人、逐位读出的码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sent a pickup code: %2$@"
+          }
+        }
+      }
+    },
+    "%@发来新信息：%@" : {
+      "comment" : "横幅的无障碍播报：发件人、正文摘要",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New message from %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "%@发来验证码：%@" : {
+      "comment" : "横幅的无障碍播报：发件人、逐位读出的码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sent a verification code: %2$@"
+          }
+        }
+      }
+    },
+    "%@，共 %@" : {
+      "comment" : "进度条的无障碍取值：已播放时长、总时长",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "%@：%@" : {
+      "comment" : "气泡的无障碍标签：发送者、正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "%lld 条 · %@ MB" : {
+      "comment" : "录音条数和总大小",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recording · %@ MB"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recordings · %@ MB"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 条未读" : {
+      "comment" : "无障碍朗读",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld unread"
+          }
+        }
+      }
+    },
+    "%lld 格" : {
+      "comment" : "信号格数",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bar"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bars"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld分%lld秒" : {
+      "comment" : "通话时长",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min %lld sec"
+          }
+        }
+      }
+    },
+    "%lld分钟" : {
+      "comment" : "通话时长（整分钟）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min"
+          }
+        }
+      }
+    },
+    "%lld小时" : {
+      "comment" : "通话时长",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld hr"
+          }
+        }
+      }
+    },
+    "%lld小时%lld分" : {
+      "comment" : "通话时长",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld hr %lld min"
+          }
+        }
+      }
+    },
+    "%lld秒" : {
+      "comment" : "通话时长",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld sec"
+          }
+        }
+      }
+    },
+    "CALL_RECORD_BUTTON" : {
+      "comment" : "通话界面的录音按钮（动作）。和通话详情的节标题\"录音\"（名词）区分",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音"
+          }
+        }
+      }
+    },
+    "HTTPS（加密）" : {
+      "comment" : "确认配对页",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTPS (Encrypted)"
+          }
+        }
+      }
+    },
+    "HTTP（未加密）" : {
+      "comment" : "确认配对页",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP (Not Encrypted)"
+          }
+        }
+      }
+    },
     "PUSH_MISSED_CALL_BODY" : {
       "comment" : "未接来电推送的占位正文（docs/api.md 5.3 的 loc-key）",
       "extractionState" : "manual",
@@ -73,6 +307,18 @@
         }
       }
     },
+    "Simlink 来电" : {
+      "comment" : "系统来电界面上号码还没拿到时的显示名",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simlink Call"
+          }
+        }
+      }
+    },
     "Simlink 还没有和网关配对" : {
       "comment" : "通知上回复短信失败的原因：没有配对",
       "extractionState" : "manual",
@@ -81,6 +327,186 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Simlink isn’t paired with a gateway"
+          }
+        }
+      }
+    },
+    "VoLTE 未注册" : {
+      "comment" : "提示标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoLTE Not Registered"
+          }
+        }
+      }
+    },
+    "iPhone 解锁后会自动重试。配对信息还在，不需要重新配对。" : {
+      "comment" : "同上的说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simlink will try again after you unlock your iPhone. You're still paired, so there's no need to pair again."
+          }
+        }
+      }
+    },
+    "上次同步失败：%@" : {
+      "comment" : "脚注，参数是原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last sync failed: %@"
+          }
+        }
+      }
+    },
+    "不是配对二维码" : {
+      "comment" : "扫码页底部的提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a pairing QR code"
+          }
+        }
+      }
+    },
+    "与“%@”的全部信息会从这台设备和网关上删除，无法恢复。" : {
+      "comment" : "确认框说明，参数是名字或号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All messages with “%@” will be deleted from this device and the gateway. This can't be undone."
+          }
+        }
+      }
+    },
+    "井号" : {
+      "comment" : "# 键的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pound"
+          }
+        }
+      }
+    },
+    "今天 %@" : {
+      "comment" : "对话里的时间标题，参数是时刻",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today %@"
+          }
+        }
+      }
+    },
+    "仍然呼叫" : {
+      "comment" : "去电提示的按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call Anyway"
+          }
+        }
+      }
+    },
+    "仍然配对" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair Anyway"
+          }
+        }
+      }
+    },
+    "从左侧选择一个对话。" : {
+      "comment" : "两栏时右栏的占位说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a conversation on the left."
+          }
+        }
+      }
+    },
+    "从左侧选择一条通话记录。" : {
+      "comment" : "两栏时右栏的占位说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a call on the left."
+          }
+        }
+      }
+    },
+    "会从这台设备和网关上删除，无法恢复。" : {
+      "comment" : "确认框说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will be deleted from this device and the gateway. This can't be undone."
+          }
+        }
+      }
+    },
+    "信号" : {
+      "comment" : "设置页的行标题、信号格的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal"
+          }
+        }
+      }
+    },
+    "信息" : {
+      "comment" : "tab、导航标题、搜索结果的节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages"
+          }
+        }
+      }
+    },
+    "信息内容是空的。" : {
+      "comment" : "发送失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message is empty."
           }
         }
       }
@@ -97,6 +523,522 @@
         }
       }
     },
+    "信息有 %lld 个字，超过了网关允许的 %lld 个字。" : {
+      "comment" : "发送失败的原因：字数、上限",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message has %1$lld characters, over the gateway's limit of %2$lld."
+          }
+        }
+      }
+    },
+    "允许后，号码会显示成通讯录里的姓名。通讯录只在这台设备上读取，不会上传。" : {
+      "comment" : "脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When allowed, numbers appear as names from your contacts. Contacts are read only on this device and never uploaded."
+          }
+        }
+      }
+    },
+    "允许访问通讯录" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Access to Contacts"
+          }
+        }
+      }
+    },
+    "允许通知" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Notifications"
+          }
+        }
+      }
+    },
+    "全部" : {
+      "comment" : "分段控件",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        }
+      }
+    },
+    "全部清除" : {
+      "comment" : "退格键长按的无障碍操作",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear All"
+          }
+        }
+      }
+    },
+    "关" : {
+      "comment" : "开关按钮的无障碍取值",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "关于" : {
+      "comment" : "节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "comment" : "横幅的无障碍操作",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss"
+          }
+        }
+      }
+    },
+    "出错了，请稍后重试" : {
+      "comment" : "未知错误的说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something went wrong. Try again later."
+          }
+        }
+      }
+    },
+    "分享录音" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share Recording"
+          }
+        }
+      }
+    },
+    "删除" : {
+      "comment" : "按钮、菜单项",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "删除…" : {
+      "comment" : "菜单项",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete…"
+          }
+        }
+      }
+    },
+    "删除全部录音" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete All Recordings"
+          }
+        }
+      }
+    },
+    "删除全部录音？" : {
+      "comment" : "确认框标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete All Recordings?"
+          }
+        }
+      }
+    },
+    "删除后无法恢复。" : {
+      "comment" : "确认框说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This can't be undone."
+          }
+        }
+      }
+    },
+    "删除对话" : {
+      "comment" : "菜单项",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Conversation"
+          }
+        }
+      }
+    },
+    "删除对话？" : {
+      "comment" : "确认框标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Conversation?"
+          }
+        }
+      }
+    },
+    "删除录音" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Recording"
+          }
+        }
+      }
+    },
+    "删除草稿" : {
+      "comment" : "菜单项",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Draft"
+          }
+        }
+      }
+    },
+    "删除这条信息？" : {
+      "comment" : "确认框标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete This Message?"
+          }
+        }
+      }
+    },
+    "删除这通电话的录音？" : {
+      "comment" : "确认框标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete This Call's Recording?"
+          }
+        }
+      }
+    },
+    "刷新状态" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh Status"
+          }
+        }
+      }
+    },
+    "去电" : {
+      "comment" : "通话方向",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outgoing"
+          }
+        }
+      }
+    },
+    "去系统设置" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        }
+      }
+    },
+    "去系统设置开启" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On in Settings"
+          }
+        }
+      }
+    },
+    "去设置" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        }
+      }
+    },
+    "发信息" : {
+      "comment" : "按钮：给这个号码发短信",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message"
+          }
+        }
+      }
+    },
+    "发信息给 %@" : {
+      "comment" : "新信息页的候选行，参数是号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message %@"
+          }
+        }
+      }
+    },
+    "发送" : {
+      "comment" : "发送按钮的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "发送失败" : {
+      "comment" : "没有具体原因时的发送失败说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "受限制" : {
+      "comment" : "通讯录权限状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restricted"
+          }
+        }
+      }
+    },
+    "可能打不通" : {
+      "comment" : "去电提示的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call May Not Go Through"
+          }
+        }
+      }
+    },
+    "可识别的号码" : {
+      "comment" : "行标题：通讯录里的号码数",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognized Numbers"
+          }
+        }
+      }
+    },
+    "号码" : {
+      "comment" : "输入框占位、无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Number"
+          }
+        }
+      }
+    },
+    "号码未知，无法回复" : {
+      "comment" : "对话页底部代替输入框的说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown number; can't reply"
+          }
+        }
+      }
+    },
+    "同步" : {
+      "comment" : "行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
+          }
+        }
+      }
+    },
+    "同步出错，请稍后重试" : {
+      "comment" : "错误说明：同步游标失效",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync failed; try again later"
+          }
+        }
+      }
+    },
+    "同步失败" : {
+      "comment" : "列表顶部提示的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync Failed"
+          }
+        }
+      }
+    },
+    "呼叫" : {
+      "comment" : "按钮、无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        }
+      }
+    },
+    "呼叫%@" : {
+      "comment" : "无障碍标签，参数是名字或号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call %@"
+          }
+        }
+      }
+    },
+    "呼叫失败" : {
+      "comment" : "通话结果",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call Failed"
+          }
+        }
+      }
+    },
     "回复没有发出去：%@" : {
       "comment" : "通知上回复短信失败时的本地通知正文，参数是原因（如\"网络不通，连不上网关\"）",
       "extractionState" : "manual",
@@ -105,6 +1047,1194 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reply not sent: %@"
+          }
+        }
+      }
+    },
+    "固定电话" : {
+      "comment" : "号码类型",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Landline"
+          }
+        }
+      }
+    },
+    "国际号码" : {
+      "comment" : "号码类型",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "International"
+          }
+        }
+      }
+    },
+    "在“设置”里允许访问通讯录后，可以按姓名查找联系人。" : {
+      "comment" : "新信息页的脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To find people by name, allow access to Contacts in Settings."
+          }
+        }
+      }
+    },
+    "在系统设置里允许 Simlink 使用麦克风后才能录音。" : {
+      "comment" : "提示正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To record calls, allow Simlink to use the microphone in Settings."
+          }
+        }
+      }
+    },
+    "在系统设置里更改" : {
+      "comment" : "无障碍提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Settings to change the language"
+          }
+        }
+      }
+    },
+    "在线" : {
+      "comment" : "模块状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Online"
+          }
+        }
+      }
+    },
+    "在网关上生成配对二维码，扫一下就能用这台 iPhone 收发那张卡的短信、接打电话。" : {
+      "comment" : "配对引导页的说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate a pairing QR code on the gateway and scan it to use this iPhone for that SIM's text messages and calls."
+          }
+        }
+      }
+    },
+    "地址" : {
+      "comment" : "行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address"
+          }
+        }
+      }
+    },
+    "复制" : {
+      "comment" : "按钮、菜单项",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "复制%@" : {
+      "comment" : "按钮，参数是\"验证码\"或\"取件码\"（英文 Code / Pickup Code）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy %@"
+          }
+        }
+      }
+    },
+    "复制%@ %@" : {
+      "comment" : "菜单项：叫法（Code / Pickup Code）、码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "复制到剪贴板" : {
+      "comment" : "无障碍提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies to the clipboard"
+          }
+        }
+      }
+    },
+    "复制号码" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Number"
+          }
+        }
+      }
+    },
+    "失败" : {
+      "comment" : "同步状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed"
+          }
+        }
+      }
+    },
+    "好" : {
+      "comment" : "提示的确认按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "如需换一个网关，请先在设置里解除配对。" : {
+      "comment" : "提示正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To use a different gateway, unpair in Settings first."
+          }
+        }
+      }
+    },
+    "姓名或号码" : {
+      "comment" : "输入框占位",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name or Number"
+          }
+        }
+      }
+    },
+    "完成" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "实时连接" : {
+      "comment" : "行标题：事件流",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Connection"
+          }
+        }
+      }
+    },
+    "家里的模块不在线" : {
+      "comment" : "错误说明：模块离线",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem at home is offline"
+          }
+        }
+      }
+    },
+    "家里的模块同一时刻只能打一通电话，请先结束当前通话。" : {
+      "comment" : "去电提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem at home can handle only one call at a time. End the current call first."
+          }
+        }
+      }
+    },
+    "家里的模块离线" : {
+      "comment" : "列表顶部提示的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Modem Offline"
+          }
+        }
+      }
+    },
+    "家里的模块离线，现在发送会失败" : {
+      "comment" : "输入框上方的提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem at home is offline, so sending will fail"
+          }
+        }
+      }
+    },
+    "对准网关上的配对二维码" : {
+      "comment" : "扫码页底部的提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point the camera at the pairing QR code on the gateway"
+          }
+        }
+      }
+    },
+    "对方忙" : {
+      "comment" : "通话结果",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busy"
+          }
+        }
+      }
+    },
+    "对方振铃中…" : {
+      "comment" : "通话界面的状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ringing…"
+          }
+        }
+      }
+    },
+    "对话" : {
+      "comment" : "节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversations"
+          }
+        }
+      }
+    },
+    "将拆成 %lld 条短信" : {
+      "comment" : "输入框上方的提示：长短信拆成几条",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Will be sent as %lld text message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Will be sent as %lld text messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "尚未同步" : {
+      "comment" : "同步状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Synced Yet"
+          }
+        }
+      }
+    },
+    "尚未选择" : {
+      "comment" : "通知权限状态（还没问过）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Set"
+          }
+        }
+      }
+    },
+    "尝试太频繁了，请稍等一会儿再试。" : {
+      "comment" : "配对失败的原因：限流",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many attempts. Wait a moment and try again."
+          }
+        }
+      }
+    },
+    "已保存的录音" : {
+      "comment" : "行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved Recordings"
+          }
+        }
+      }
+    },
+    "已允许" : {
+      "comment" : "权限状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed"
+          }
+        }
+      }
+    },
+    "已允许部分联系人" : {
+      "comment" : "通讯录权限状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limited Access"
+          }
+        }
+      }
+    },
+    "已发送" : {
+      "comment" : "气泡下方的状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent"
+          }
+        }
+      }
+    },
+    "已发送，%@" : {
+      "comment" : "无障碍取值，参数是时间",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent, %@"
+          }
+        }
+      }
+    },
+    "已取消" : {
+      "comment" : "错误说明：操作被取消；也是去电记录的结果",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canceled"
+          }
+        }
+      }
+    },
+    "已在本机解除配对" : {
+      "comment" : "提示标题：本机已解除配对，但网关没确认",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpaired on This iPhone"
+          }
+        }
+      }
+    },
+    "已复制" : {
+      "comment" : "复制按钮点过之后",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "已复制%@" : {
+      "comment" : "无障碍标签，参数是\"验证码\"或\"取件码\"",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Copied"
+          }
+        }
+      }
+    },
+    "已拒接" : {
+      "comment" : "通话结果",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined"
+          }
+        }
+      }
+    },
+    "已按" : {
+      "comment" : "通话中按过的键（无障碍标签）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keys Pressed"
+          }
+        }
+      }
+    },
+    "已接通" : {
+      "comment" : "通话结果",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answered"
+          }
+        }
+      }
+    },
+    "已断开，稍后重连" : {
+      "comment" : "事件流连接状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnected, Retrying"
+          }
+        }
+      }
+    },
+    "已注册" : {
+      "comment" : "VoLTE、来电推送的注册状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registered"
+          }
+        }
+      }
+    },
+    "已经配对过了" : {
+      "comment" : "提示标题：已配对时又打开了配对链接",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already Paired"
+          }
+        }
+      }
+    },
+    "已读" : {
+      "comment" : "滑动操作：标为已读",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read"
+          }
+        }
+      }
+    },
+    "已连接" : {
+      "comment" : "事件流连接状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "已送达" : {
+      "comment" : "气泡下方的状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivered"
+          }
+        }
+      }
+    },
+    "已送达，%@" : {
+      "comment" : "无障碍取值，参数是时间",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivered, %@"
+          }
+        }
+      }
+    },
+    "开" : {
+      "comment" : "开关按钮的无障碍取值",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        }
+      }
+    },
+    "开启" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On"
+          }
+        }
+      }
+    },
+    "开启后，电话接通时会自动开始录音，对方不会收到提示。各个国家和地区对通话录音的规定不同，有的要求事先告知对方或征得对方同意。请确认你的用法符合所在地和对方所在地的法规。" : {
+      "comment" : "\"默认录音\"开启前的法规提醒",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When this is on, recording starts automatically when a call connects, and the other party isn't notified. Laws on call recording vary by country and region, and some require you to tell the other party or get their consent first. Make sure your use complies with the laws where you are and where the other party is."
+          }
+        }
+      }
+    },
+    "录音" : {
+      "comment" : "通话详情的节标题（名词）。通话界面上的动作\"录音\"见 CALL_RECORD_BUTTON",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording"
+          }
+        }
+      }
+    },
+    "录音中" : {
+      "comment" : "通话界面的录音按钮：正在录",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording"
+          }
+        }
+      }
+    },
+    "录音只保存在这台 iPhone 上，不会上传到网关。可以在通话记录的详情里播放、分享和删除。" : {
+      "comment" : "脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordings are stored only on this iPhone and are never uploaded to the gateway. You can play, share, and delete them in a call's details."
+          }
+        }
+      }
+    },
+    "我" : {
+      "comment" : "自己发的消息的发送者（无障碍）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me"
+          }
+        }
+      }
+    },
+    "我：" : {
+      "comment" : "搜索结果里自己发的消息前缀",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me: "
+          }
+        }
+      }
+    },
+    "手机" : {
+      "comment" : "号码类型",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mobile"
+          }
+        }
+      }
+    },
+    "打开对话" : {
+      "comment" : "无障碍操作",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Conversation"
+          }
+        }
+      }
+    },
+    "打开对话并定位到这条信息" : {
+      "comment" : "无障碍提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the conversation at this message"
+          }
+        }
+      }
+    },
+    "扫描二维码" : {
+      "comment" : "导航标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan QR Code"
+          }
+        }
+      }
+    },
+    "扫描配对二维码" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan Pairing QR Code"
+          }
+        }
+      }
+    },
+    "扫描配对二维码要用相机。请在设置里允许 Simlink 使用相机，或用粘贴配对链接的方式配对。" : {
+      "comment" : "提示正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanning the pairing QR code requires the camera. Allow Simlink to use the camera in Settings, or pair by pasting the pairing link."
+          }
+        }
+      }
+    },
+    "扬声器" : {
+      "comment" : "通话界面按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speaker"
+          }
+        }
+      }
+    },
+    "拒接" : {
+      "comment" : "通话界面按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline"
+          }
+        }
+      }
+    },
+    "拨号" : {
+      "comment" : "拨号盘的导航标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keypad"
+          }
+        }
+      }
+    },
+    "拨号盘" : {
+      "comment" : "工具栏按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keypad"
+          }
+        }
+      }
+    },
+    "拨号键盘" : {
+      "comment" : "通话界面按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keypad"
+          }
+        }
+      }
+    },
+    "挂断" : {
+      "comment" : "通话界面按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End"
+          }
+        }
+      }
+    },
+    "授权已失效" : {
+      "comment" : "连接 / 同步状态：401",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Authorized"
+          }
+        }
+      }
+    },
+    "接听" : {
+      "comment" : "通话界面按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accept"
+          }
+        }
+      }
+    },
+    "推送" : {
+      "comment" : "节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push"
+          }
+        }
+      }
+    },
+    "搜索" : {
+      "comment" : "搜索框占位",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "播放录音" : {
+      "comment" : "录音播放按钮的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Recording"
+          }
+        }
+      }
+    },
+    "播放进度" : {
+      "comment" : "进度条的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback Position"
+          }
+        }
+      }
+    },
+    "收件人：" : {
+      "comment" : "新信息页的收件人前缀",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To:"
+          }
+        }
+      }
+    },
+    "收起通话界面" : {
+      "comment" : "无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimize Call"
+          }
+        }
+      }
+    },
+    "新信息" : {
+      "comment" : "写新信息的标题、列表行；无障碍朗读里的\"新信息\"",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Message"
+          }
+        }
+      }
+    },
+    "新短信可能会晚一些到。" : {
+      "comment" : "列表顶部提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New text messages may arrive late."
+          }
+        }
+      }
+    },
+    "无" : {
+      "comment" : "没有录音",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        }
+      }
+    },
+    "无法发送" : {
+      "comment" : "提示标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't Send"
+          }
+        }
+      }
+    },
+    "无法呼叫" : {
+      "comment" : "提示标题：没拿到号码 / 没有可拨的号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't Call"
+          }
+        }
+      }
+    },
+    "无法打开链接" : {
+      "comment" : "提示标题：配对链接解析失败",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't Open Link"
+          }
+        }
+      }
+    },
+    "无法把凭据存进钥匙串" : {
+      "comment" : "配对失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save the credentials to the keychain"
+          }
+        }
+      }
+    },
+    "无法把凭据存进钥匙串。请在网关上重新生成二维码后再配对。" : {
+      "comment" : "配对失败的原因：凭据存不进 Keychain，配对码已用掉",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save the credentials to the keychain. Generate a new QR code on the gateway and pair again."
+          }
+        }
+      }
+    },
+    "无法登录网关的语音服务，电话可能打不出去。" : {
+      "comment" : "列表顶部提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't sign in to the gateway's voice service, so calls may not go through."
+          }
+        }
+      }
+    },
+    "无法重新发送" : {
+      "comment" : "提示标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't Resend"
+          }
+        }
+      }
+    },
+    "时长" : {
+      "comment" : "通话详情的行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration"
+          }
+        }
+      }
+    },
+    "时间" : {
+      "comment" : "通话详情的行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time"
+          }
+        }
+      }
+    },
+    "星号" : {
+      "comment" : "* 键的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Star"
+          }
+        }
+      }
+    },
+    "昨天" : {
+      "comment" : "列表里的时间",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yesterday"
+          }
+        }
+      }
+    },
+    "昨天 %@" : {
+      "comment" : "对话里的时间标题，参数是时刻",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yesterday %@"
+          }
+        }
+      }
+    },
+    "暂停" : {
+      "comment" : "录音播放按钮的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "暂时收不到新短信，发出的短信会失败。" : {
+      "comment" : "列表顶部提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New text messages won't arrive for now, and messages you send will fail."
+          }
+        }
+      }
+    },
+    "暂时无法呼叫" : {
+      "comment" : "提示标题：从系统回拨时读不到凭据",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't Call Right Now"
+          }
+        }
+      }
+    },
+    "暂时读不到配对信息" : {
+      "comment" : "启动时 Keychain 还读不出来（重启后未解锁）的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing Info Unavailable"
+          }
+        }
+      }
+    },
+    "暂时读不到配对信息。请解锁 iPhone 后再试。" : {
+      "comment" : "提示正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing info isn't available right now. Unlock your iPhone and try again."
           }
         }
       }
@@ -121,6 +2251,1002 @@
         }
       }
     },
+    "更新于 %@" : {
+      "comment" : "脚注，参数是时间",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updated %@"
+          }
+        }
+      }
+    },
+    "最近" : {
+      "comment" : "新信息页的节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent"
+          }
+        }
+      }
+    },
+    "最近一次状态显示家里的模块不在线，这通电话多半打不出去。" : {
+      "comment" : "去电提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem at home was offline at the last check, so this call probably won't go through."
+          }
+        }
+      }
+    },
+    "最近一次状态显示模块还没注册上 VoLTE，这通电话可能打不出去。" : {
+      "comment" : "去电提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At the last check, the modem wasn't registered for VoLTE, so this call may not go through."
+          }
+        }
+      }
+    },
+    "有录音" : {
+      "comment" : "通话记录带录音的标记（无障碍）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recorded"
+          }
+        }
+      }
+    },
+    "服务号码" : {
+      "comment" : "号码类型：95588 这类短号",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service Number"
+          }
+        }
+      }
+    },
+    "未允许" : {
+      "comment" : "权限状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Allowed"
+          }
+        }
+      }
+    },
+    "未录音" : {
+      "comment" : "录音按钮的无障碍取值",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Recording"
+          }
+        }
+      }
+    },
+    "未接" : {
+      "comment" : "分段控件",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed"
+          }
+        }
+      }
+    },
+    "未接来电" : {
+      "comment" : "通话结果",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed Call"
+          }
+        }
+      }
+    },
+    "未接通" : {
+      "comment" : "通话结果：去电对方没接或拒接",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Answer"
+          }
+        }
+      }
+    },
+    "未注册" : {
+      "comment" : "VoLTE、来电推送的注册状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Registered"
+          }
+        }
+      }
+    },
+    "未知" : {
+      "comment" : "状态未知",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        }
+      }
+    },
+    "未能发送" : {
+      "comment" : "确认框标题、列表里的状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Delivered"
+          }
+        }
+      }
+    },
+    "未能发送，%@，%@" : {
+      "comment" : "无障碍取值：原因、时间",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not delivered, %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "未能发送，重试或删除" : {
+      "comment" : "失败标记的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not delivered; try again or delete"
+          }
+        }
+      }
+    },
+    "未能发送：%@。轻点重试" : {
+      "comment" : "失败消息下方的说明，参数是原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not delivered: %@. Tap to try again."
+          }
+        }
+      }
+    },
+    "未输入号码" : {
+      "comment" : "无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Number Entered"
+          }
+        }
+      }
+    },
+    "未连上网关，正在重连…" : {
+      "comment" : "列表顶部提示的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting to Gateway…"
+          }
+        }
+      }
+    },
+    "未连接" : {
+      "comment" : "事件流连接状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Connected"
+          }
+        }
+      }
+    },
+    "未选择对话" : {
+      "comment" : "两栏时右栏的占位标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Conversation Selected"
+          }
+        }
+      }
+    },
+    "未选择通话" : {
+      "comment" : "两栏时右栏的占位标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Call Selected"
+          }
+        }
+      }
+    },
+    "本机号码" : {
+      "comment" : "行标题：这张卡的号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Number"
+          }
+        }
+      }
+    },
+    "来电" : {
+      "comment" : "通话方向",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming"
+          }
+        }
+      }
+    },
+    "来电失败" : {
+      "comment" : "通话结果：来电没能接通（列表里前面已经有\"来电\"）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed"
+          }
+        }
+      }
+    },
+    "来电推送" : {
+      "comment" : "推送一节里的行标题：来电用的 VoIP 推送的注册状态（节标题已是 Push，英文不再重复）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming Calls"
+          }
+        }
+      }
+    },
+    "来电推送注册失败：%@。回到前台时会自动重试。" : {
+      "comment" : "脚注，参数是原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't register for incoming call push: %@. Simlink will try again when you return to the app."
+          }
+        }
+      }
+    },
+    "标为已读" : {
+      "comment" : "菜单项",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Read"
+          }
+        }
+      }
+    },
+    "检查网络，或稍后再试。" : {
+      "comment" : "空状态说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your network or try again later."
+          }
+        }
+      }
+    },
+    "模块" : {
+      "comment" : "节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modem"
+          }
+        }
+      }
+    },
+    "模块不在线" : {
+      "comment" : "去电提示的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modem Offline"
+          }
+        }
+      }
+    },
+    "模块正在通话中" : {
+      "comment" : "错误说明：模块忙",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem is on another call"
+          }
+        }
+      }
+    },
+    "模块还没注册上 VoLTE，电话可能打不出去。" : {
+      "comment" : "列表顶部提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem isn't registered for VoLTE yet, so calls may not go through."
+          }
+        }
+      }
+    },
+    "模拟器不支持" : {
+      "comment" : "来电推送状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unavailable in Simulator"
+          }
+        }
+      }
+    },
+    "正在发送…" : {
+      "comment" : "气泡下方的状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending…"
+          }
+        }
+      }
+    },
+    "正在发送，%@" : {
+      "comment" : "无障碍取值，参数是时间",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending, %@"
+          }
+        }
+      }
+    },
+    "正在同步…" : {
+      "comment" : "同步状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncing…"
+          }
+        }
+      }
+    },
+    "正在录音" : {
+      "comment" : "录音按钮的无障碍取值",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording"
+          }
+        }
+      }
+    },
+    "正在注册…" : {
+      "comment" : "来电推送状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registering…"
+          }
+        }
+      }
+    },
+    "正在获取号码…" : {
+      "comment" : "来电号码还没拿到时代替名字",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting Number…"
+          }
+        }
+      }
+    },
+    "正在连接" : {
+      "comment" : "事件流连接状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "正在通话中" : {
+      "comment" : "去电提示的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already on a Call"
+          }
+        }
+      }
+    },
+    "正在配对" : {
+      "comment" : "提示标题：配对进行中又打开了配对链接",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing in Progress"
+          }
+        }
+      }
+    },
+    "正在配对…" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing…"
+          }
+        }
+      }
+    },
+    "此发件人不支持回复" : {
+      "comment" : "对话页底部代替输入框的说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This sender doesn't accept replies"
+          }
+        }
+      }
+    },
+    "没有使用相机的权限。可以在系统设置里允许 Simlink 使用相机，或用下面的方式粘贴配对链接。" : {
+      "comment" : "脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simlink doesn't have camera access. Allow it in Settings, or paste the pairing link below."
+          }
+        }
+      }
+    },
+    "没有信息" : {
+      "comment" : "空状态标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Messages"
+          }
+        }
+      }
+    },
+    "没有拿到要拨打的号码。" : {
+      "comment" : "从系统回拨时没拿到号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No phone number was provided."
+          }
+        }
+      }
+    },
+    "没有未接来电" : {
+      "comment" : "空状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Missed Calls"
+          }
+        }
+      }
+    },
+    "没有通话记录" : {
+      "comment" : "空状态标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Recent Calls"
+          }
+        }
+      }
+    },
+    "没有麦克风权限" : {
+      "comment" : "提示标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Microphone Access"
+          }
+        }
+      }
+    },
+    "没有麦克风权限，无法录音" : {
+      "comment" : "设置页的提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't record without microphone access"
+          }
+        }
+      }
+    },
+    "注册失败" : {
+      "comment" : "来电推送状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registration Failed"
+          }
+        }
+      }
+    },
+    "版本" : {
+      "comment" : "行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        }
+      }
+    },
+    "状态" : {
+      "comment" : "行标题、通话状态的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
+    },
+    "用系统电话拨打" : {
+      "comment" : "紧急号码提示的按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call with Phone App"
+          }
+        }
+      }
+    },
+    "用这张卡呼叫" : {
+      "comment" : "点正文里的号码后的选项",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call with This SIM"
+          }
+        }
+      }
+    },
+    "电话" : {
+      "comment" : "tab 和最近通话列表的导航标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone"
+          }
+        }
+      }
+    },
+    "电话多半打不出去，也接不到来电。" : {
+      "comment" : "列表顶部提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calls probably won't go through, and incoming calls won't ring."
+          }
+        }
+      }
+    },
+    "相机被限制" : {
+      "comment" : "提示标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera Restricted"
+          }
+        }
+      }
+    },
+    "短信" : {
+      "comment" : "输入框占位",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text Message"
+          }
+        }
+      }
+    },
+    "短信存储" : {
+      "comment" : "行标题：SIM 卡短信存储用量",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SMS Storage"
+          }
+        }
+      }
+    },
+    "短信通道号" : {
+      "comment" : "号码类型：1069 开头这类只发短信的号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SMS-Only Number"
+          }
+        }
+      }
+    },
+    "确认配对" : {
+      "comment" : "导航标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm Pairing"
+          }
+        }
+      }
+    },
+    "离线" : {
+      "comment" : "模块状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        }
+      }
+    },
+    "空闲" : {
+      "comment" : "模块不在通话",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
+    "立即同步" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync Now"
+          }
+        }
+      }
+    },
+    "等待发送…" : {
+      "comment" : "气泡下方的状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to send…"
+          }
+        }
+      }
+    },
+    "等待发送，%@" : {
+      "comment" : "无障碍取值，参数是时间",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to send, %@"
+          }
+        }
+      }
+    },
+    "筛选" : {
+      "comment" : "全部 / 未接分段控件的无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        }
+      }
+    },
+    "类型" : {
+      "comment" : "通话详情的行标题（来电 / 去电）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type"
+          }
+        }
+      }
+    },
+    "粘贴配对链接" : {
+      "comment" : "节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste Pairing Link"
+          }
+        }
+      }
+    },
+    "紧急号码" : {
+      "comment" : "去电提示的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emergency Number"
+          }
+        }
+      }
+    },
+    "经网关拨打" : {
+      "comment" : "紧急号码提示的按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call via Gateway"
+          }
+        }
+      }
+    },
+    "结果" : {
+      "comment" : "通话详情的行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Result"
+          }
+        }
+      }
+    },
+    "继续" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        }
+      }
+    },
+    "网关" : {
+      "comment" : "节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gateway"
+          }
+        }
+      }
+    },
+    "网关出错（%lld）" : {
+      "comment" : "错误说明，参数是 HTTP 状态码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gateway error (%lld)"
+          }
+        }
+      }
+    },
+    "网关地址" : {
+      "comment" : "确认配对页的行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gateway Address"
+          }
+        }
+      }
+    },
+    "网关撤销了这台设备的授权。请在网关上重新生成二维码并配对。" : {
+      "comment" : "提示正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The gateway revoked this device's access. Generate a new QR code on the gateway and pair again."
+          }
+        }
+      }
+    },
+    "网关暂时连不上（%@）。这台设备在网关上的记录需要在网关上删除。" : {
+      "comment" : "提示正文，参数是连不上的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't reach the gateway (%@). You'll need to remove this device on the gateway."
+          }
+        }
+      }
+    },
+    "网关版本" : {
+      "comment" : "行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gateway Version"
+          }
+        }
+      }
+    },
+    "网关的响应无法识别，可能需要更新 app" : {
+      "comment" : "错误说明：响应解析失败",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrecognized response from the gateway; you may need to update the app"
+          }
+        }
+      }
+    },
     "网关迟迟没有回应，请打开会话查看是否已发出" : {
       "comment" : "通知上回复短信时等网关超时的原因。发件可能还在路上，所以不说一定失败",
       "extractionState" : "manual",
@@ -129,6 +3255,1024 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The gateway didn’t respond in time. Open the conversation to see whether it was sent."
+          }
+        }
+      }
+    },
+    "网络" : {
+      "comment" : "行标题：网络制式",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network"
+          }
+        }
+      }
+    },
+    "联系人" : {
+      "comment" : "新信息页的节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contacts"
+          }
+        }
+      }
+    },
+    "草稿：" : {
+      "comment" : "列表行里草稿的前缀",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draft: "
+          }
+        }
+      }
+    },
+    "草稿：%@" : {
+      "comment" : "无障碍朗读",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draft: %@"
+          }
+        }
+      }
+    },
+    "解除与网关的配对？" : {
+      "comment" : "确认框标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpair from the Gateway?"
+          }
+        }
+      }
+    },
+    "解除后需要重新扫描配对二维码才能使用。" : {
+      "comment" : "脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After unpairing, you'll need to scan a pairing QR code again to use Simlink."
+          }
+        }
+      }
+    },
+    "解除配对" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpair"
+          }
+        }
+      }
+    },
+    "设置" : {
+      "comment" : "tab 和导航标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        }
+      }
+    },
+    "语言" : {
+      "comment" : "行标题：当前界面语言，点了去系统设置里改",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
+          }
+        }
+      }
+    },
+    "语音服务未连接" : {
+      "comment" : "列表顶部提示的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Service Not Connected"
+          }
+        }
+      }
+    },
+    "请先和家里的网关配对，再用 Simlink 打电话。" : {
+      "comment" : "提示正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair with your gateway at home before making calls with Simlink."
+          }
+        }
+      }
+    },
+    "请等这次配对完成。" : {
+      "comment" : "提示正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for the current pairing to finish."
+          }
+        }
+      }
+    },
+    "超出 %lld 个字，一次最多 %lld 个字" : {
+      "comment" : "输入框上方的提示：超出的字数、上限",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@over@ over the %2$lld-character limit"
+          },
+          "substitutions" : {
+            "over" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg character"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg characters"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "超出长度上限，不能发送" : {
+      "comment" : "发送按钮的无障碍提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too long to send"
+          }
+        }
+      }
+    },
+    "轻点两下复制" : {
+      "comment" : "无障碍提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies to the clipboard"
+          }
+        }
+      }
+    },
+    "轻点两下开始录音" : {
+      "comment" : "无障碍提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starts recording"
+          }
+        }
+      }
+    },
+    "轻点两下打开对话" : {
+      "comment" : "无障碍提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the conversation"
+          }
+        }
+      }
+    },
+    "轻点两下暂停录音" : {
+      "comment" : "无障碍提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pauses recording"
+          }
+        }
+      }
+    },
+    "输入加号" : {
+      "comment" : "0 键的无障碍操作",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter Plus Sign"
+          }
+        }
+      }
+    },
+    "运营商" : {
+      "comment" : "行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carrier"
+          }
+        }
+      }
+    },
+    "近期通话" : {
+      "comment" : "通话详情的节标题：和这个号码的其他通话",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent Calls"
+          }
+        }
+      }
+    },
+    "返回" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "返回通话" : {
+      "comment" : "通话界面收起后顶部的条",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return to Call"
+          }
+        }
+      }
+    },
+    "还没有配对" : {
+      "comment" : "提示标题：从系统回拨时还没配对",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Paired"
+          }
+        }
+      }
+    },
+    "这不是 Simlink 的配对链接" : {
+      "comment" : "配对链接解析失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't a Simlink pairing link"
+          }
+        }
+      }
+    },
+    "这不是一个链接" : {
+      "comment" : "配对链接解析失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't a link"
+          }
+        }
+      }
+    },
+    "这个 simlink 链接不是配对链接" : {
+      "comment" : "配对链接解析失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This simlink link isn't a pairing link"
+          }
+        }
+      }
+    },
+    "这个发件人没有可回复的号码。" : {
+      "comment" : "发送失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This sender doesn't have a number you can reply to."
+          }
+        }
+      }
+    },
+    "这个发件人没有可拨的号码（字母发件人或隐藏号码）。" : {
+      "comment" : "去电提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This sender doesn't have a number you can call (it's a name or a hidden number)."
+          }
+        }
+      }
+    },
+    "这个号码不能接收短信" : {
+      "comment" : "新信息页的候选行",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This number can't receive text messages"
+          }
+        }
+      }
+    },
+    "这个号码可能收不到短信" : {
+      "comment" : "输入框上方的提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This number may not receive text messages"
+          }
+        }
+      }
+    },
+    "这个地址用明文 http 指向公网。设备凭据和短信内容会以明文经过网络，可能被他人截获。请在网关上启用 HTTPS 后重新生成二维码。" : {
+      "comment" : "警告正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address uses plain HTTP over the internet. Your device credentials and text messages would travel unencrypted and could be intercepted. Turn on HTTPS on the gateway, then generate a new QR code."
+          }
+        }
+      }
+    },
+    "这台 iPhone 上的 %lld 条录音会被删除，删除后无法恢复。" : {
+      "comment" : "确认框说明，参数是条数",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recording on this iPhone will be deleted. This can't be undone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recordings on this iPhone will be deleted. This can't be undone."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "这台 iPhone 上的短信、通话记录、草稿和录音会被删除。网关上的数据不受影响，重新配对后会再同步回来。" : {
+      "comment" : "确认框说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text messages, call history, drafts, and recordings on this iPhone will be deleted. Data on the gateway isn't affected and will sync back when you pair again."
+          }
+        }
+      }
+    },
+    "这台设备不支持扫码（模拟器或较老的机型），请用下面的方式粘贴配对链接。" : {
+      "comment" : "脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device can't scan codes (it's a simulator or an older model). Paste the pairing link below instead."
+          }
+        }
+      }
+    },
+    "这台设备的授权已失效，需要重新配对" : {
+      "comment" : "错误说明：401",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device is no longer authorized; pair it again"
+          }
+        }
+      }
+    },
+    "这台设备限制了相机（比如屏幕使用时间）。请用粘贴配对链接的方式配对。" : {
+      "comment" : "提示正文",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The camera is restricted on this device (for example, by Screen Time). Pair by pasting the pairing link instead."
+          }
+        }
+      }
+    },
+    "这张卡在国内，经网关拨这个号码多半打不通，或接到国内的服务。在当地求助请用系统电话。" : {
+      "comment" : "紧急号码提示：国外的紧急号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This SIM is in China, so calling this number through the gateway probably won't work or may reach a service in China. To get help locally, use the Phone app."
+          }
+        }
+      }
+    },
+    "这张卡收到的短信会显示在这里。" : {
+      "comment" : "空状态说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text messages received by this SIM appear here."
+          }
+        }
+      }
+    },
+    "这张卡的来电和去电会显示在这里。" : {
+      "comment" : "空状态说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming and outgoing calls on this SIM appear here."
+          }
+        }
+      }
+    },
+    "这条信息不需要重新发送。" : {
+      "comment" : "重发失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This message doesn't need to be resent."
+          }
+        }
+      }
+    },
+    "这条信息已经不在了。" : {
+      "comment" : "重发失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This message no longer exists."
+          }
+        }
+      }
+    },
+    "这看起来是固定电话，可能收不到短信" : {
+      "comment" : "输入框上方的提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This looks like a landline and may not receive text messages"
+          }
+        }
+      }
+    },
+    "这看起来是短信通道号，通常打不通。" : {
+      "comment" : "去电提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This looks like an SMS-only number, which usually can't take calls."
+          }
+        }
+      }
+    },
+    "这通电话" : {
+      "comment" : "通话详情的节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Call"
+          }
+        }
+      }
+    },
+    "这通电话会从家里的模块拨出，接到家所在城市的紧急服务。跨境线路可能不稳，人在国内时建议直接用系统电话。" : {
+      "comment" : "紧急号码提示：国内的紧急号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This call will go out from the modem at home and reach emergency services in your home city. The cross-border connection may be unreliable; if you're in China, use the Phone app instead."
+          }
+        }
+      }
+    },
+    "进行中" : {
+      "comment" : "通话结果：还没结束",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Progress"
+          }
+        }
+      }
+    },
+    "进行中的通话会被挂断。这台 iPhone 上的短信、通话记录、草稿和录音会被删除。网关上的数据不受影响，重新配对后会再同步回来。" : {
+      "comment" : "确认框说明（有通话时）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The current call will end. Text messages, call history, drafts, and recordings on this iPhone will be deleted. Data on the gateway isn't affected and will sync back when you pair again."
+          }
+        }
+      }
+    },
+    "连不上网关" : {
+      "comment" : "空状态标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't Reach Gateway"
+          }
+        }
+      }
+    },
+    "连不上网关。请确认地址正确、网关已启动，并且手机能访问它。" : {
+      "comment" : "配对失败的原因：网络不通",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't reach the gateway. Make sure the address is correct, the gateway is running, and your iPhone can reach it."
+          }
+        }
+      }
+    },
+    "连不上网关，请检查网络" : {
+      "comment" : "错误说明：网络不通",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't reach the gateway; check your network"
+          }
+        }
+      }
+    },
+    "连接家里的网关" : {
+      "comment" : "配对引导页的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to Your Home Gateway"
+          }
+        }
+      }
+    },
+    "连接方式" : {
+      "comment" : "确认配对页的行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection"
+          }
+        }
+      }
+    },
+    "连接未加密" : {
+      "comment" : "警告标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection Not Encrypted"
+          }
+        }
+      }
+    },
+    "选择文本" : {
+      "comment" : "菜单项、导航标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Text"
+          }
+        }
+      }
+    },
+    "通知" : {
+      "comment" : "行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "通知只用于新短信和未接来电的提醒，不允许也不影响后台和锁屏时的来电响铃。" : {
+      "comment" : "脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications are only for new text messages and missed calls. Incoming calls ring in the background and on the Lock Screen even if you don't allow them."
+          }
+        }
+      }
+    },
+    "通讯录" : {
+      "comment" : "节标题、行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contacts"
+          }
+        }
+      }
+    },
+    "通话" : {
+      "comment" : "行标题：模块是否在通话",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        }
+      }
+    },
+    "通话中" : {
+      "comment" : "模块状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Call"
+          }
+        }
+      }
+    },
+    "通话中未接" : {
+      "comment" : "通话结果：模块正在另一通电话里，来电没接到",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed (On Another Call)"
+          }
+        }
+      }
+    },
+    "通话中，%@" : {
+      "comment" : "通话状态的无障碍朗读，参数是已通话时长",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In call, %@"
+          }
+        }
+      }
+    },
+    "通话录音" : {
+      "comment" : "节标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call Recording"
+          }
+        }
+      }
+    },
+    "通话继续，可以去看信息" : {
+      "comment" : "无障碍提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the call going while you use the rest of the app"
+          }
+        }
+      }
+    },
+    "配对" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair"
+          }
+        }
+      }
+    },
+    "配对后，这台 iPhone 会通过这个网关收发短信、接打电话。" : {
+      "comment" : "确认配对页的脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After pairing, this iPhone sends and receives text messages and calls through this gateway."
+          }
+        }
+      }
+    },
+    "配对已失效" : {
+      "comment" : "提示标题：网关撤销了授权",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing No Longer Valid"
+          }
+        }
+      }
+    },
+    "配对成功后会先同步一次短信和通话记录。" : {
+      "comment" : "脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After pairing, Simlink syncs your text messages and call history first."
+          }
+        }
+      }
+    },
+    "配对码无效或已过期。请在网关上重新生成二维码。" : {
+      "comment" : "配对失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The pairing code is invalid or has expired. Generate a new QR code on the gateway."
+          }
+        }
+      }
+    },
+    "配对链接里的网关地址无效" : {
+      "comment" : "配对链接解析失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The gateway address in the pairing link is invalid"
+          }
+        }
+      }
+    },
+    "配对链接里缺少配对码" : {
+      "comment" : "配对链接解析失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The pairing link is missing the pairing code"
+          }
+        }
+      }
+    },
+    "重新发送" : {
+      "comment" : "按钮、菜单项",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resend"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "comment" : "按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "链接以 simlink://pair 开头，在网关的配对页面可以复制。" : {
+      "comment" : "脚注",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link starts with simlink://pair. You can copy it from the gateway's pairing page."
+          }
+        }
+      }
+    },
+    "隐藏" : {
+      "comment" : "通话界面收起按键音键盘的按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        }
+      }
+    },
+    "隐藏拨号键盘" : {
+      "comment" : "无障碍标签",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Keypad"
+          }
+        }
+      }
+    },
+    "需要相机权限" : {
+      "comment" : "提示标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera Access Needed"
+          }
+        }
+      }
+    },
+    "静音" : {
+      "comment" : "通话界面按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute"
+          }
+        }
+      }
+    },
+    "静默送达" : {
+      "comment" : "通知权限状态（provisional）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivered Quietly"
+          }
+        }
+      }
+    },
+    "默认录下每一通电话？" : {
+      "comment" : "确认框标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record Every Call?"
+          }
+        }
+      }
+    },
+    "默认录音" : {
+      "comment" : "开关",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record All Calls"
+          }
+        }
+      }
+    },
+    "，" : {
+      "comment" : "无障碍朗读里连接几段话的分隔符",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ", "
           }
         }
       }

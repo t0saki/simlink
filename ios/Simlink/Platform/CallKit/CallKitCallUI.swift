@@ -20,13 +20,14 @@ struct CallKitCallUpdate: Equatable {
         case let peer? where !peer.isEmpty:
             handle = peer
             callerName = nil
-        case _?:
+        case let peer?:
+            // 隐藏号码：叫法和 app 内一致（"未知号码"）。
             handle = nil
-            callerName = "未知号码"
+            callerName = Peer(peer).displayNumber
         case nil:
             // INVITE 先于号码到达，稍后用 reportPeerUpdated 补上。
             handle = nil
-            callerName = "Simlink 来电"
+            callerName = localized("Simlink 来电")
         }
     }
 }

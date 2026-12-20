@@ -186,7 +186,7 @@ enum MessagesActions {
                     try await messages.deleteMessage(id: message.id)
                 }
             } catch {
-                app.notice = AppModel.Notice(title: "无法重新发送", message: MessagesErrorText.compose(error))
+                app.notice = AppModel.Notice(title: localized("无法重新发送"), message: MessagesErrorText.compose(error))
             }
         }
     }
@@ -258,19 +258,19 @@ private struct ListStatusRow: View {
     var body: some View {
         switch issue {
         case .modemOffline:
-            ListNoticeRow.modemOffline(detail: "暂时收不到新短信，发出的短信会失败。")
+            ListNoticeRow.modemOffline(detail: localized("暂时收不到新短信，发出的短信会失败。"))
         case .disconnected:
             ListNoticeRow(
                 systemImage: "wifi.exclamationmark", tint: .orange,
-                title: "未连上网关，正在重连…",
-                detail: "新短信可能会晚一些到。",
-                action: ("重试", { session.events.reconnectNow() }))
+                title: localized("未连上网关，正在重连…"),
+                detail: localized("新短信可能会晚一些到。"),
+                action: (localized("重试"), { session.events.reconnectNow() }))
         case .syncFailed(let reason):
             ListNoticeRow(
                 systemImage: "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90", tint: .orange,
-                title: "同步失败",
+                title: localized("同步失败"),
                 detail: reason,
-                action: ("重试", { Task { await session.syncNow() } }))
+                action: (localized("重试"), { Task { await session.syncNow() } }))
         }
     }
 }

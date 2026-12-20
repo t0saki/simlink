@@ -50,7 +50,7 @@ struct CodeChip: View {
                 if showsKindLabel, !showsCopied {
                     Text("复制\(kind.label)")
                 }
-                Text(showsCopied ? "已复制" : code)
+                Text(showsCopied ? localized("已复制") : code)
                     .monospacedDigit()
                     .fontWeight(.semibold)
                     .contentTransition(.opacity)

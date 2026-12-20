@@ -68,7 +68,7 @@ struct MessageBubbleRow: View {
                 Button("删除", role: .destructive, action: onDelete)
                 Button("取消", role: .cancel) {}
             } message: {
-                Text(message.error ?? "发送失败")
+                Text(message.error ?? localized("发送失败"))
             }
 
             if let code = item.code {
@@ -103,7 +103,7 @@ struct MessageBubbleRow: View {
             .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
             .contextMenu { menu }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(isOutgoing ? "我" : senderName)：\(message.body)")
+            .accessibilityLabel("\(isOutgoing ? localized("我") : senderName)：\(message.body)")
             .accessibilityValue(accessibilityStatus)
             .accessibilityAction(named: "复制") { Clipboard.copy(message.body) }
             .accessibilityAction(named: "删除", requestDelete)
@@ -136,7 +136,7 @@ struct MessageBubbleRow: View {
     private var footer: some View {
         if isFailed {
             Button(action: onTapFailed) {
-                Text("未能发送：\(message.error ?? "发送失败")。轻点重试")
+                Text("未能发送：\(message.error ?? localized("发送失败"))。轻点重试")
                     .font(.caption)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.trailing)
@@ -163,11 +163,11 @@ struct MessageBubbleRow: View {
         let time = AppFormat.fullTimestamp(message.date)
         guard isOutgoing else { return time }
         switch message.status {
-        case .queued: return "等待发送，\(time)"
-        case .sending: return "正在发送，\(time)"
-        case .failed: return "未能发送，\(message.error ?? "")，\(time)"
-        case .delivered: return "已送达，\(time)"
-        case .sent: return "已发送，\(time)"
+        case .queued: return localized("等待发送，\(time)")
+        case .sending: return localized("正在发送，\(time)")
+        case .failed: return localized("未能发送，\(message.error ?? "")，\(time)")
+        case .delivered: return localized("已送达，\(time)")
+        case .sent: return localized("已发送，\(time)")
         case .received: return time
         }
     }

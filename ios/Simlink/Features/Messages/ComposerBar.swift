@@ -62,7 +62,7 @@ struct ComposerBar: View {
     /// 按号码规则猜的"可能收不到"：只提醒，不拦，发不发由用户定，结果以网关为准。
     static func recipientNote(for peer: Peer) -> String? {
         guard peer.hasDialableNumber, !peer.isTextable else { return nil }
-        return peer.kind == .landline ? "这看起来是固定电话，可能收不到短信" : "这个号码可能收不到短信"
+        return peer.kind == .landline ? localized("这看起来是固定电话，可能收不到短信") : localized("这个号码可能收不到短信")
     }
 
     private var limit: Int {
@@ -71,13 +71,13 @@ struct ComposerBar: View {
 
     private func hint(for check: ComposeCheck) -> (text: String, color: Color)? {
         if check.isTooLong {
-            return ("超出 \(check.length - limit) 个字，一次最多 \(limit) 个字", .red)
+            return (localized("超出 \(check.length - limit) 个字，一次最多 \(limit) 个字"), .red)
         }
         if let modem = session.modemStatus, !modem.online, !check.isEmpty {
-            return ("家里的模块离线，现在发送会失败", .orange)
+            return (localized("家里的模块离线，现在发送会失败"), .orange)
         }
         if check.segments.segments > 1 {
-            return ("将拆成 \(check.segments.segments) 条短信", .secondary)
+            return (localized("将拆成 \(check.segments.segments) 条短信"), .secondary)
         }
         return nil
     }
@@ -98,7 +98,7 @@ struct ComposerBar: View {
             } catch {
                 // 本地校验没过：把字还回去，别让用户白打。
                 if drafts.text(for: peer).isEmpty { drafts.setText(body, for: peer) }
-                app.notice = AppModel.Notice(title: "无法发送", message: MessagesErrorText.compose(error))
+                app.notice = AppModel.Notice(title: localized("无法发送"), message: MessagesErrorText.compose(error))
             }
         }
     }
@@ -120,8 +120,8 @@ struct NotTextableBar: View {
 
     private var reason: String {
         switch Peer(peer).kind {
-        case .hidden: "号码未知，无法回复"
-        default: "此发件人不支持回复"
+        case .hidden: localized("号码未知，无法回复")
+        default: localized("此发件人不支持回复")
         }
     }
 }
@@ -146,16 +146,17 @@ nonisolated struct ComposeCheck {
     var canSend: Bool { !isEmpty && !isTooLong }
 }
 
-/// 信息功能的错误文案。
+/// 信息功能的错误文案，按 `AppLanguage` 取。
 nonisolated enum MessagesErrorText {
-    static func compose(_ error: any Error) -> String {
-        guard let error = error as? MessageService.ComposeError else { return ErrorText.describe(error) }
+    static func compose(_ error: any Error, in language: AppLanguage = .current) -> String {
+        guard let error = error as? MessageService.ComposeError else { return ErrorText.describe(error, in: language) }
         switch error {
-        case .emptyBody: return "信息内容是空的。"
-        case .tooLong(let length, let limit): return "信息有 \(length) 个字，超过了网关允许的 \(limit) 个字。"
-        case .recipientNotTextable: return "这个发件人没有可回复的号码。"
-        case .messageNotFound: return "这条信息已经不在了。"
-        case .notRetryable: return "这条信息不需要重新发送。"
+        case .emptyBody: return localized("信息内容是空的。", in: language)
+        case .tooLong(let length, let limit):
+            return localized("信息有 \(length) 个字，超过了网关允许的 \(limit) 个字。", in: language)
+        case .recipientNotTextable: return localized("这个发件人没有可回复的号码。", in: language)
+        case .messageNotFound: return localized("这条信息已经不在了。", in: language)
+        case .notRetryable: return localized("这条信息不需要重新发送。", in: language)
         }
     }
 }

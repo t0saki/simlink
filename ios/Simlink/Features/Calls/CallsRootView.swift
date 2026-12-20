@@ -209,7 +209,7 @@ private struct KeypadSheet: View {
 
 // MARK: - 打不了电话的提示
 
-/// 电话可能打不出去的原因（按最近一次状态推测，只提示不拦）。正常时为 nil，列表顶部不占地方。
+/// 电话可能打不出去的原因（按最近一次状态推测，只提示不拦）。正常时为 nil，列表顶部不占地方。文案按界面语言取。
 struct CallAvailabilityWarning: Equatable {
     let title: String
     let detail: String
@@ -218,20 +218,20 @@ struct CallAvailabilityWarning: Equatable {
     init?(session: Session) {
         if let modem = session.modemStatus {
             if !modem.online {
-                title = "家里的模块离线"
-                detail = "电话多半打不出去，也接不到来电。"
+                title = localized("家里的模块离线")
+                detail = localized("电话多半打不出去，也接不到来电。")
                 isModemOffline = true
                 return
             }
             if !modem.imsRegistered {
-                title = "VoLTE 未注册"
-                detail = "模块还没注册上 VoLTE，电话可能打不出去。"
+                title = localized("VoLTE 未注册")
+                detail = localized("模块还没注册上 VoLTE，电话可能打不出去。")
                 return
             }
         }
         if case .failed = session.calls.registrationState {
-            title = "语音服务未连接"
-            detail = "无法登录网关的语音服务，电话可能打不出去。"
+            title = localized("语音服务未连接")
+            detail = localized("无法登录网关的语音服务，电话可能打不出去。")
             return
         }
         return nil

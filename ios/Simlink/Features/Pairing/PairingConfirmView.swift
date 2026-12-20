@@ -13,7 +13,9 @@ struct PairingConfirmView: View {
         Form {
             Section {
                 LabeledContent("网关地址", value: link.baseURL.displayHost)
-                LabeledContent("连接方式", value: link.baseURL.scheme?.lowercased() == "https" ? "HTTPS（加密）" : "HTTP（未加密）")
+                LabeledContent(
+                    "连接方式",
+                    value: link.baseURL.scheme?.lowercased() == "https" ? localized("HTTPS（加密）") : localized("HTTP（未加密）"))
             } footer: {
                 Text("配对后，这台 iPhone 会通过这个网关收发短信、接打电话。")
             }

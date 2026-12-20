@@ -19,6 +19,7 @@ app 只给一个人、一张卡用。界面照着系统自带的"信息"和"电�
 ```
 docs/api.md               app 与网关之间的接口约定（HTTPS、事件流、推送负载、通话编排）
 mock-gateway/             网关的替身：单个 Python 文件，无依赖，带种子数据和造数据的管理接口
+scripts/check_l10n.py     检查 app 界面文案是不是都有英文（见"多语言"）
 ios/
   project.yml             XcodeGen 工程描述（.xcodeproj 不入库）
   Config/                 Base.xcconfig、Info.plist、entitlements；个人签名放 Local.xcconfig（不入库）
@@ -91,6 +92,26 @@ python3 -m unittest mock-gateway/test_mock_gateway.py
 xcodebuild test -project ios/Simlink.xcodeproj -scheme Simlink \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath ios/build
 ```
+
+### 多语言
+
+界面有简体中文和英文。文案的源语言是简体中文：String Catalog（`Localizable.xcstrings`）的 key 就是中文原文，只填英文；
+系统语言都不支持时用英文。app、扩展和包取文案都经 `AppLanguage`（`SimlinkCore`），单元测试用 `AppLanguage.pin` 固定语言。
+构建不自动抽取 key（`SWIFT_EMIT_LOC_STRINGS: NO`），加改文案时自己改 catalog，再跑一遍检查：
+
+```sh
+# app 里会显示给用户的中文字面量都要在 ios/Simlink/Resources/Localizable.xcstrings 里有英文，catalog 里不能有没人用的 key；
+# 也查 Info.plist 用途说明的中英文。排除规则（日志、注释、verbatim、#if DEBUG、#Preview）写在脚本开头。--list 列出每一处
+python3 scripts/check_l10n.py
+# 包里的同类检查在单元测试里（LocalizationTests）；模拟宿主语言
+(cd ios/Packages/SimlinkKit && SIMLINK_PREFERRED_LANGUAGES=en swift test)
+# app 单元测试换成英文宿主跑一遍
+xcodebuild test -project ios/Simlink.xcodeproj -scheme Simlink -only-testing:SimlinkTests -testLanguage en \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath ios/build
+```
+
+界面测试按中文标签找控件，启动参数里固定了 `-AppleLanguages (zh-Hans)`；`EnglishSmokeUITests` 用英文启动走一遍主要界面，
+检查界面元素里没有中文。在模拟器上看英文界面：`xcrun simctl launch <设备> <bundle id> -AppleLanguages "(en)"`。
 
 ### 真机
 

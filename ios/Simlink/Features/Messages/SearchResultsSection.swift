@@ -81,7 +81,7 @@ private struct MessageHitRow: View {
                         .foregroundStyle(.secondary)
                 }
                 Text(MessageText.highlighted(
-                    (message.isIncoming ? "" : "我：") + MessageText.snippet(message.body, around: query),
+                    (message.isIncoming ? "" : localized("我：")) + MessageText.snippet(message.body, around: query),
                     matching: query))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

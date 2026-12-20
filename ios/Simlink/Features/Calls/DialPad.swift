@@ -151,7 +151,7 @@ struct DialPadGrid: View {
         return DialPadKey(
             diameter: diameter,
             accessibilityLabel: Self.spoken(digit),
-            longPressLabel: isZero && onLongPressZero != nil ? "输入加号" : nil,
+            longPressLabel: isZero && onLongPressZero != nil ? localized("输入加号") : nil,
             onPress: { onKey(digit) },
             onLongPress: isZero ? onLongPressZero : nil
         ) {
@@ -170,8 +170,8 @@ struct DialPadGrid: View {
 
     static func spoken(_ digit: String) -> String {
         switch digit {
-        case "*": "星号"
-        case "#": "井号"
+        case "*": localized("星号")
+        case "#": localized("井号")
         default: digit
         }
     }
@@ -180,7 +180,7 @@ struct DialPadGrid: View {
 /// 绿色拨打按钮。真的 `Button`：松手才拨出，避免误触。
 struct DialCallButton: View {
     let diameter: CGFloat
-    var label = "呼叫"
+    var label: LocalizedStringKey = "呼叫"
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
@@ -330,8 +330,8 @@ struct KeypadView: View {
         DialPadKey(
             diameter: d,
             filled: false,
-            accessibilityLabel: "删除",
-            longPressLabel: "全部清除",
+            accessibilityLabel: localized("删除"),
+            longPressLabel: localized("全部清除"),
             onPress: { if !navigation.keypadNumber.isEmpty { navigation.keypadNumber.removeLast() } },
             onLongPress: { navigation.keypadNumber = "" }
         ) {

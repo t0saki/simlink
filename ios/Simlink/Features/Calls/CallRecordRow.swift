@@ -1,34 +1,34 @@
 import SimlinkCore
 import SwiftUI
 
-/// 通话记录的文案。纯函数，列表、详情、无障碍共用。
+/// 通话记录的文案。纯函数，列表、详情、无障碍共用；按 `AppLanguage` 取，测试可以指定语言。
 nonisolated enum CallRecordText {
     /// "来电" / "去电"
-    static func direction(_ record: CallRecord) -> String {
-        record.direction == .incoming ? "来电" : "去电"
+    static func direction(_ record: CallRecord, in language: AppLanguage = .current) -> String {
+        record.direction == .incoming ? localized("来电", in: language) : localized("去电", in: language)
     }
 
     /// 结果：接通的显示时长，没接通的显示原因。
-    static func outcome(_ record: CallRecord) -> String {
-        guard let result = record.result else { return "进行中" }
-        if let duration = record.duration { return AppFormat.callDuration(duration) }
+    static func outcome(_ record: CallRecord, in language: AppLanguage = .current) -> String {
+        guard let result = record.result else { return localized("进行中", in: language) }
+        if let duration = record.duration { return AppFormat.callDuration(duration, in: language) }
         switch (record.direction, result) {
-        case (_, .answered): return "已接通"
-        case (.incoming, .missed), (.incoming, .cancelled): return "未接来电"
-        case (.incoming, .rejected): return "已拒接"
-        case (.incoming, .busy): return "通话中未接"
-        case (.incoming, .failed): return "来电失败"
-        case (.outgoing, .cancelled): return "已取消"
-        case (.outgoing, .busy): return "对方忙"
-        case (.outgoing, .missed), (.outgoing, .rejected): return "未接通"
-        case (.outgoing, .failed): return "呼叫失败"
+        case (_, .answered): return localized("已接通", in: language)
+        case (.incoming, .missed), (.incoming, .cancelled): return localized("未接来电", in: language)
+        case (.incoming, .rejected): return localized("已拒接", in: language)
+        case (.incoming, .busy): return localized("通话中未接", in: language)
+        case (.incoming, .failed): return localized("来电失败", in: language)
+        case (.outgoing, .cancelled): return localized("已取消", in: language)
+        case (.outgoing, .busy): return localized("对方忙", in: language)
+        case (.outgoing, .missed), (.outgoing, .rejected): return localized("未接通", in: language)
+        case (.outgoing, .failed): return localized("呼叫失败", in: language)
         }
     }
 
     /// 列表第二行："来电 · 3分12秒"、"未接来电"、"去电 · 已取消"。
-    static func summary(_ record: CallRecord) -> String {
-        if record.isMissed { return "未接来电" }
-        return "\(direction(record)) · \(outcome(record))"
+    static func summary(_ record: CallRecord, in language: AppLanguage = .current) -> String {
+        if record.isMissed { return localized("未接来电", in: language) }
+        return "\(direction(record, in: language)) · \(outcome(record, in: language))"
     }
 
     static func symbol(_ record: CallRecord) -> String {
@@ -36,13 +36,13 @@ nonisolated enum CallRecordText {
     }
 
     /// 号码类型的说明，详情页在没有联系人姓名时显示。
-    static func kind(_ peer: Peer) -> String? {
+    static func kind(_ peer: Peer, in language: AppLanguage = .current) -> String? {
         switch peer.kind {
-        case .mobile: "手机"
-        case .landline: "固定电话"
-        case .international: "国际号码"
-        case .shortCode: "服务号码"
-        case .smsChannel: "短信通道号"
+        case .mobile: localized("手机", in: language)
+        case .landline: localized("固定电话", in: language)
+        case .international: localized("国际号码", in: language)
+        case .shortCode: localized("服务号码", in: language)
+        case .smsChannel: localized("短信通道号", in: language)
         case .alphanumeric, .hidden: nil
         }
     }
@@ -149,8 +149,9 @@ struct CallRecordRow: View {
     }
 
     private var accessibilityText: String {
-        let name = directory.displayName(for: record.peer)
-        let recording = hasRecording ? "，有录音" : ""
-        return "\(name)，\(CallRecordText.summary(record))\(recording)，\(AppFormat.fullTimestamp(record.startDate))"
+        var parts = [directory.displayName(for: record.peer), CallRecordText.summary(record)]
+        if hasRecording { parts.append(localized("有录音")) }
+        parts.append(AppFormat.fullTimestamp(record.startDate))
+        return spokenList(parts)
     }
 }

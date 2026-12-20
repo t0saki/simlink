@@ -28,7 +28,7 @@ final class AppModel {
         case needsNewCode(String)
     }
 
-    /// 弹一个只有"好"按钮的提示。
+    /// 弹一个只有"好"按钮的提示。标题和正文原样显示，构造时就按界面语言取好。
     struct Notice: Identifiable, Equatable {
         let id = UUID()
         var title: String
@@ -262,7 +262,7 @@ final class AppModel {
             AppLog.app.error("保存凭据失败：\(String(describing: error), privacy: .public)")
             // 配对码已经用掉，重试只会得到 bad_code；撤销刚建的设备，免得网关上留一条没人用的记录。
             await revoker(credentials)
-            pairingPhase = .needsNewCode("无法把凭据存进钥匙串。请在网关上重新生成二维码后再配对。")
+            pairingPhase = .needsNewCode(localized("无法把凭据存进钥匙串。请在网关上重新生成二维码后再配对。"))
             return
         }
         mirrorPushKey(credentials)
@@ -295,8 +295,8 @@ final class AppModel {
         state = .unpaired
         if let remoteError {
             notice = Notice(
-                title: "已在本机解除配对",
-                message: "网关暂时连不上（\(remoteError)）。这台设备在网关上的记录需要在网关上删除。")
+                title: localized("已在本机解除配对"),
+                message: localized("网关暂时连不上（\(remoteError)）。这台设备在网关上的记录需要在网关上删除。"))
         }
     }
 
@@ -306,7 +306,7 @@ final class AppModel {
         defer { isUnpairing = false }
         await tearDown(session)
         state = .unpaired
-        notice = Notice(title: "配对已失效", message: "网关撤销了这台设备的授权。请在网关上重新生成二维码并配对。")
+        notice = Notice(title: localized("配对已失效"), message: localized("网关撤销了这台设备的授权。请在网关上重新生成二维码并配对。"))
     }
 
     /// 先等会话的全部任务结束，再清库：清完之后不能再有写入。
@@ -344,9 +344,9 @@ final class AppModel {
         guard let session, !isUnpairing else {
             switch state {
             case .launching, .credentialsUnavailable:
-                notice = Notice(title: "暂时无法呼叫", message: "暂时读不到配对信息。请解锁 iPhone 后再试。")
+                notice = Notice(title: localized("暂时无法呼叫"), message: localized("暂时读不到配对信息。请解锁 iPhone 后再试。"))
             default:
-                notice = Notice(title: "还没有配对", message: "请先和家里的网关配对，再用 Simlink 打电话。")
+                notice = Notice(title: localized("还没有配对"), message: localized("请先和家里的网关配对，再用 Simlink 打电话。"))
             }
             return
         }
@@ -367,16 +367,16 @@ final class AppModel {
         do {
             let link = try PairingLink(url: url)
             if isPaired {
-                notice = Notice(title: "已经配对过了", message: "如需换一个网关，请先在设置里解除配对。")
+                notice = Notice(title: localized("已经配对过了"), message: localized("如需换一个网关，请先在设置里解除配对。"))
                 return
             }
             if pairingPhase == .pairing {
-                notice = Notice(title: "正在配对", message: "请等这次配对完成。")
+                notice = Notice(title: localized("正在配对"), message: localized("请等这次配对完成。"))
                 return
             }
             showPairingConfirmation(link)
         } catch {
-            notice = Notice(title: "无法打开链接", message: ErrorText.pairingLink(error))
+            notice = Notice(title: localized("无法打开链接"), message: ErrorText.pairingLink(error))
         }
     }
 

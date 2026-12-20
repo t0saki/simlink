@@ -3,7 +3,7 @@ import SimlinkCalls
 import SimlinkCore
 import os
 
-/// 去电前置检查给用户的说明。能放行的给"仍然呼叫"，由用户决定；硬拦的只有"好"。
+/// 去电前置检查给用户的说明。能放行的给"仍然呼叫"，由用户决定；硬拦的只有"好"。标题和正文按界面语言取。
 struct CallStartIssue: Identifiable, Equatable {
     let id = UUID()
     let error: CallStartError
@@ -14,33 +14,37 @@ struct CallStartIssue: Identifiable, Equatable {
     /// 从拨号盘发起：最终拨出后要清空并关掉拨号盘。
     let fromKeypad: Bool
 
-    var title: String {
+    var title: String { title(in: .current) }
+
+    func title(in language: AppLanguage) -> String {
         switch error {
-        case .emergencyNumber: "紧急号码"
-        case .likelyNotCallable: "可能打不通"
-        case .modemOffline: "模块不在线"
-        case .volteUnavailable: "VoLTE 未注册"
-        case .noDialableNumber: "无法呼叫"
-        case .busy: "正在通话中"
+        case .emergencyNumber: localized("紧急号码", in: language)
+        case .likelyNotCallable: localized("可能打不通", in: language)
+        case .modemOffline: localized("模块不在线", in: language)
+        case .volteUnavailable: localized("VoLTE 未注册", in: language)
+        case .noDialableNumber: localized("无法呼叫", in: language)
+        case .busy: localized("正在通话中", in: language)
         }
     }
 
-    var message: String {
+    var message: String { message(in: .current) }
+
+    func message(in language: AppLanguage) -> String {
         switch error {
         case .emergencyNumber(.domestic):
-            "这通电话会从家里的模块拨出，接到家所在城市的紧急服务。跨境线路可能不稳，人在国内时建议直接用系统电话。"
+            localized("这通电话会从家里的模块拨出，接到家所在城市的紧急服务。跨境线路可能不稳，人在国内时建议直接用系统电话。", in: language)
         case .emergencyNumber(.foreign):
-            "这张卡在国内，经网关拨这个号码多半打不通，或接到国内的服务。在当地求助请用系统电话。"
+            localized("这张卡在国内，经网关拨这个号码多半打不通，或接到国内的服务。在当地求助请用系统电话。", in: language)
         case .likelyNotCallable:
-            "这看起来是短信通道号，通常打不通。"
+            localized("这看起来是短信通道号，通常打不通。", in: language)
         case .modemOffline:
-            "最近一次状态显示家里的模块不在线，这通电话多半打不出去。"
+            localized("最近一次状态显示家里的模块不在线，这通电话多半打不出去。", in: language)
         case .volteUnavailable:
-            "最近一次状态显示模块还没注册上 VoLTE，这通电话可能打不出去。"
+            localized("最近一次状态显示模块还没注册上 VoLTE，这通电话可能打不出去。", in: language)
         case .noDialableNumber:
-            "这个发件人没有可拨的号码（字母发件人或隐藏号码）。"
+            localized("这个发件人没有可拨的号码（字母发件人或隐藏号码）。", in: language)
         case .busy:
-            "家里的模块同一时刻只能打一通电话，请先结束当前通话。"
+            localized("家里的模块同一时刻只能打一通电话，请先结束当前通话。", in: language)
         }
     }
 

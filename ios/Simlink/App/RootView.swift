@@ -52,7 +52,7 @@ struct RootView: View {
 
     private func continueStartCall(_ activity: NSUserActivity) {
         guard let number = StartCallActivity.number(from: activity) else {
-            app.notice = AppModel.Notice(title: "无法呼叫", message: "没有拿到要拨打的号码。")
+            app.notice = AppModel.Notice(title: localized("无法呼叫"), message: localized("没有拿到要拨打的号码。"))
             return
         }
         app.handleStartCall(number: number)

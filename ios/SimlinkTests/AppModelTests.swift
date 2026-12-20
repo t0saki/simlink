@@ -66,6 +66,11 @@ private actor Recorder {
 @MainActor
 @Suite("AppModel")
 struct AppModelTests {
+    init() {
+        // 提示文案按中文原文断言：固定成简体中文，不受跑测试的模拟器语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     // MARK: spec-1 调试深链开关
 
     @Test func debugLinkGateTruthTable() {

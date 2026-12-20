@@ -1,10 +1,11 @@
 import Contacts
 import SimlinkCalls
+import SimlinkCore
 import SimlinkStore
 import SwiftUI
 import UIKit
 
-/// 设置：模块状态、网关、推送、通话录音、通讯录、解除配对、关于。
+/// 设置：模块状态、网关、推送、通话录音、通讯录、解除配对、关于（含语言）。
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
@@ -61,6 +62,7 @@ struct SettingsView: View {
                 if let version = session.gatewayStatus?.version, !version.isEmpty {
                     LabeledContent("网关版本", value: version)
                 }
+                LanguageRow()
             }
 
             #if DEBUG
@@ -85,8 +87,8 @@ private struct ModemSection: View {
         Section {
             LabeledContent("状态") { StatusBadge.modem(modem) }
             if let modem, modem.online {
-                LabeledContent("运营商", value: modem.operatorName ?? "未知")
-                LabeledContent("网络", value: modem.rat ?? "未知")
+                LabeledContent("运营商", value: modem.operatorName ?? localized("未知"))
+                LabeledContent("网络", value: modem.rat ?? localized("未知"))
                 LabeledContent("信号") {
                     HStack(spacing: 6) {
                         SignalBarsView(bars: modem.signalBars)
@@ -94,13 +96,13 @@ private struct ModemSection: View {
                     }
                 }
                 LabeledContent("VoLTE") { StatusBadge.volte(modem.imsRegistered) }
-                LabeledContent("通话", value: modem.inCall ? "通话中" : "空闲")
+                LabeledContent("通话", value: modem.inCall ? localized("通话中") : localized("空闲"))
             }
             if let storage = status?.smsStorage {
                 LabeledContent("短信存储", value: "\(storage.used) / \(storage.total)")
             }
             if let number = session.simNumber {
-                CopyableRow(title: "本机号码", value: Peer(number).displayNumber, copyText: number)
+                CopyableRow(title: localized("本机号码"), value: Peer(number).displayNumber, copyText: number)
             }
             Button {
                 Task { await session.refreshGatewayInfo() }
@@ -126,7 +128,7 @@ private struct ModemSection: View {
     }
 }
 
-/// 点一下复制的行（本机号码等）。
+/// 点一下复制的行（本机号码等）。标题原样显示，调用方传按界面语言取好的文案。
 private struct CopyableRow: View {
     let title: String
     let value: String
@@ -199,9 +201,9 @@ private struct GatewaySection: View {
         case .idle(nil):
             Text("尚未同步")
         case .failed:
-            StatusBadge("失败", tone: .bad)
+            StatusBadge(localized("失败"), tone: .bad)
         case .unauthorized:
-            StatusBadge("授权已失效", tone: .bad)
+            StatusBadge(localized("授权已失效"), tone: .bad)
         }
     }
 }
@@ -238,10 +240,10 @@ private struct PushSection: View {
     @ViewBuilder
     private var notificationBadge: some View {
         switch push.notificationPermission {
-        case .authorized: StatusBadge("已允许", tone: .good)
-        case .provisional: StatusBadge("静默送达", tone: .neutral)
-        case .denied: StatusBadge("未允许", tone: .bad)
-        case .notDetermined: StatusBadge("尚未选择", tone: .neutral)
+        case .authorized: StatusBadge(localized("已允许"), tone: .good)
+        case .provisional: StatusBadge(localized("静默送达"), tone: .neutral)
+        case .denied: StatusBadge(localized("未允许"), tone: .bad)
+        case .notDetermined: StatusBadge(localized("尚未选择"), tone: .neutral)
         case .unknown: Text("…").foregroundStyle(.secondary)
         }
     }
@@ -249,11 +251,11 @@ private struct PushSection: View {
     @ViewBuilder
     private var voipBadge: some View {
         switch push.voipRegistration {
-        case .registered: StatusBadge("已注册", tone: .good)
-        case .waitingForToken, .reporting: StatusBadge("正在注册…", tone: .neutral)
-        case .failed: StatusBadge("注册失败", tone: .bad)
-        case .inactive: StatusBadge("未注册", tone: .neutral)
-        case .unsupported: StatusBadge("模拟器不支持", tone: .neutral)
+        case .registered: StatusBadge(localized("已注册"), tone: .good)
+        case .waitingForToken, .reporting: StatusBadge(localized("正在注册…"), tone: .neutral)
+        case .failed: StatusBadge(localized("注册失败"), tone: .bad)
+        case .inactive: StatusBadge(localized("未注册"), tone: .neutral)
+        case .unsupported: StatusBadge(localized("模拟器不支持"), tone: .neutral)
         }
     }
 
@@ -340,11 +342,12 @@ private struct RecordingSection: View {
 
 /// 设置页"已保存的录音"那一行。
 nonisolated enum RecordingSummaryText {
-    /// "3 条 · 1.2 MB"；没有录音时"无"。不足 0.1 MB 的也显示 0.1，免得有录音却显示 0.0。
-    static func text(count: Int, bytes: Int64) -> String {
-        guard count > 0 else { return "无" }
+    /// "3 条 · 1.2 MB"（英文 "3 recordings · 1.2 MB"）；没有录音时"无"。不足 0.1 MB 的也显示 0.1，免得有录音却显示 0.0。
+    static func text(count: Int, bytes: Int64, in language: AppLanguage = .current) -> String {
+        guard count > 0 else { return localized("无", in: language) }
         let megabytes = max(Double(bytes) / 1_000_000, 0.1)
-        return "\(count) 条 · \(megabytes.formatted(.number.precision(.fractionLength(1)))) MB"
+            .formatted(.number.precision(.fractionLength(1)).locale(AppFormat.locale(for: language)))
+        return localized("\(count) 条 · \(megabytes) MB", in: language)
     }
 }
 
@@ -357,17 +360,19 @@ private struct ContactsSection: View {
         Section {
             switch directory.authorization {
             case .authorized, .limited:
-                LabeledContent("通讯录", value: directory.authorization == .limited ? "已允许部分联系人" : "已允许")
+                LabeledContent(
+                    "通讯录", value: directory.authorization == .limited ? localized("已允许部分联系人") : localized("已允许"))
                 LabeledContent("可识别的号码", value: "\(directory.indexedNumberCount)")
             case .notDetermined:
                 Button("允许访问通讯录") {
                     Task { await directory.requestAccess() }
                 }
             case .denied, .restricted:
-                LabeledContent("通讯录", value: directory.authorization == .restricted ? "受限制" : "未允许")
+                LabeledContent(
+                    "通讯录", value: directory.authorization == .restricted ? localized("受限制") : localized("未允许"))
                 Button("去系统设置开启") { directory.openSystemSettings() }
             @unknown default:
-                LabeledContent("通讯录", value: "未知")
+                LabeledContent("通讯录", value: localized("未知"))
             }
         } header: {
             Text("通讯录")
@@ -377,29 +382,65 @@ private struct ContactsSection: View {
     }
 }
 
+// MARK: - 语言
+
+/// 当前的界面语言。点一下打开系统设置里本 app 的页面，那里可以单独给 Simlink 选语言。
+private struct LanguageRow: View {
+    var body: some View {
+        Button {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+            UIApplication.shared.open(url)
+        } label: {
+            LabeledContent("语言") {
+                HStack(spacing: 6) {
+                    Text(Self.name(of: .current))
+                    Image(systemName: "arrow.up.forward.app")
+                        .imageScale(.small)
+                        .foregroundStyle(.tint)
+                }
+            }
+        }
+        .tint(.primary)
+        .accessibilityHint("在系统设置里更改")
+    }
+
+    /// 语言名用它自己的写法（"简体中文"、"English"），和系统设置里的一致，不进 String Catalog。
+    static func name(of language: AppLanguage) -> String {
+        language.locale.localizedString(forIdentifier: language.rawValue) ?? language.rawValue
+    }
+}
+
 // MARK: - 调试
 
 #if DEBUG
+/// 只在调试构建里有，不翻译：行标题、取值都原样显示（`verbatim`），不进 String Catalog。
 private struct DebugSection: View {
     @Environment(Session.self) private var session
     @State private var cursor = "…"
 
     var body: some View {
-        Section("调试") {
-            LabeledContent("设备 ID", value: session.credentials.deviceID)
-            LabeledContent("网关根地址", value: session.credentials.baseURL.absoluteString)
-            LabeledContent("同步游标", value: cursor)
-            LabeledContent("SIP 注册", value: String(describing: session.calls.registrationState))
-            LabeledContent("前台", value: session.isForeground ? "是" : "否")
+        Section {
+            row("设备 ID", session.credentials.deviceID)
+            row("网关根地址", session.credentials.baseURL.absoluteString)
+            row("同步游标", cursor)
+            row("SIP 注册", String(describing: session.calls.registrationState))
+            row("前台", session.isForeground ? "是" : "否")
             if let sip = session.gatewayConfig?.sip {
-                LabeledContent("SIP", value: "\(sip.username)@\(sip.host):\(sip.port) \(sip.transport)")
+                row("SIP", "\(sip.username)@\(sip.host):\(sip.port) \(sip.transport)")
             }
+        } header: {
+            Text(verbatim: "调试")
         }
         .font(.footnote)
         .textSelection(.enabled)
         .task(id: session.syncState) {
             cursor = (try? await session.database.cursor()) ?? "?"
         }
+    }
+
+    /// 传 `String` 变量给 `LabeledContent` 走的是不查表的重载。
+    private func row(_ title: String, _ value: String) -> some View {
+        LabeledContent(title, value: value)
     }
 }
 #endif

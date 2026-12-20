@@ -26,7 +26,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSContactsUsageDescription</key>
-	<string>用于把号码显示成通讯录里的联系人姓名。号码和通讯录不会离开这台设备。</string>
+	<string>Used to show phone numbers as names from your contacts. Numbers and contacts never leave this device.</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
