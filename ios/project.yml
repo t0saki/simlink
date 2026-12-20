@@ -44,6 +44,8 @@ targets:
         product: SimlinkStore
       - package: SimlinkKit
         product: SimlinkCalls
+      # 通知服务扩展，嵌进 app 的 PlugIns。
+      - target: SimlinkNotificationService
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(SIMLINK_BUNDLE_ID)
@@ -62,15 +64,22 @@ targets:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG $(inherited)
     # aps-environment 固定写 development：签名时 Xcode 按描述文件改写（导出 App Store / Ad Hoc 时变成 production）。
     # app 上报 push_env 时读包里的 embedded.mobileprovision，见 Platform/Push/SigningEnvironment.swift。
+    # keychain-access-groups 的第一项是新建 Keychain 条目的默认组，必须是 app 自己的组（和加这项之前的默认组相同），
+    # 已有的配对凭据才留在原处、扩展读不到；第二项是和通知服务扩展共享的组，只放 push_key。
     entitlements:
       path: Config/Simlink.entitlements
       properties:
         aps-environment: development
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID)
+          - $(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID).shared
     info:
       path: Config/Info.plist
       properties:
         # 从系统"最近通话"、通讯录回拨时送进来的 activity。
         NSUserActivityTypes: [INStartCallIntent, INStartAudioCallIntent]
+        # 和通知服务扩展共享的 Keychain 访问组，构建时展开 Team ID 前缀（源码和入库配置里不写 Team ID）。
+        SimlinkSharedKeychainGroup: $(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID).shared
         CFBundleDisplayName: Simlink
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleLocalizations: [zh-Hans]
@@ -102,6 +111,46 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
 
+  # 通知服务扩展：解密新短信、未接来电推送的正文（docs/api.md 5.2–5.4）。
+  # 扩展进程有内存上限，只依赖 SimlinkCore（不链 GRDB、SimlinkStore、SimlinkCalls）。
+  SimlinkNotificationService:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "27.1"
+    sources:
+      - path: SimlinkNotificationService
+        type: syncedFolder
+    dependencies:
+      - package: SimlinkKit
+        product: SimlinkCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIMLINK_BUNDLE_ID).NotificationService
+        PRODUCT_NAME: SimlinkNotificationService
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_EMIT_LOC_STRINGS: NO
+        # 系统在任意线程上回调扩展，不是主线程；不沿用 app 的 MainActor 默认隔离。
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+    # 只有共享组：读不到 app 自己组里的 bearer token。
+    entitlements:
+      path: Config/SimlinkNotificationService.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID).shared
+    info:
+      path: Config/SimlinkNotificationService-Info.plist
+      properties:
+        CFBundleDisplayName: Simlink
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+        SimlinkSharedKeychainGroup: $(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID).shared
+        NSContactsUsageDescription: 用于把号码显示成通讯录里的联系人姓名。号码和通讯录不会离开这台设备。
+
   # app 层的单元测试（纯函数、AppModel 状态机）。宿主是 app 本身，测试运行时 app 不显示界面、不读凭据。
   SimlinkTests:
     type: bundle.unit-test
@@ -110,6 +159,8 @@ targets:
     sources:
       - path: SimlinkTests
         type: syncedFolder
+      # 通知服务扩展的入口类也编进来，在宿主 app 里跑它的 didReceive（模拟器上 simctl push 不经过扩展）。
+      - path: SimlinkNotificationService/NotificationService.swift
     dependencies:
       - target: Simlink
     settings:

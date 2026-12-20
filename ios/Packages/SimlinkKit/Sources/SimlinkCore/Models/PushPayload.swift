@@ -41,7 +41,7 @@ public struct VoIPCallPush: Hashable, Sendable {
         UUID(uuidString: raw).map { $0.uuidString.lowercased() }
     }
 
-    private static func integer(_ value: Any?) -> Int64? {
+    static func integer(_ value: Any?) -> Int64? {
         switch value {
         // JSON 数字经系统解码后是 NSNumber；布尔也是 NSNumber，要排除。
         case let number as NSNumber where CFGetTypeID(number) != CFBooleanGetTypeID():
@@ -65,6 +65,37 @@ public enum RemoteNotificationKind: Hashable, Sendable {
         case "sms": self = .sms
         case "call_missed": self = .missedCall
         default: self = .other
+        }
+    }
+}
+
+/// 用户点开普通通知后去哪儿。
+///
+/// 通知服务扩展解密成功时会把 `peer` 写回 userInfo（短信），就能直接打开那个会话；
+/// 未接来电的 `call_id` 在推送里本来就是明文。都没有时只切到对应的 tab。
+public enum NotificationDestination: Hashable, Sendable {
+    case thread(PeerID)
+    case call(id: String)
+    case tab(RemoteNotificationKind)
+
+    public init(userInfo: [AnyHashable: Any]) {
+        let kind = RemoteNotificationKind(userInfo: userInfo)
+        switch kind {
+        case .sms:
+            // 空串是合法的会话键（隐藏号码会话）。
+            if let peer = userInfo["peer"] as? String {
+                self = .thread(peer)
+            } else {
+                self = .tab(kind)
+            }
+        case .missedCall:
+            if let id = (userInfo["call_id"] as? String).flatMap(VoIPCallPush.canonicalCallID) {
+                self = .call(id: id)
+            } else {
+                self = .tab(kind)
+            }
+        case .other:
+            self = .tab(kind)
         }
     }
 }

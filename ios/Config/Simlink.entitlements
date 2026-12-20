@@ -4,5 +4,10 @@
 <dict>
 	<key>aps-environment</key>
 	<string>development</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID)</string>
+		<string>$(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID).shared</string>
+	</array>
 </dict>
 </plist>

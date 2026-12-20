@@ -5,6 +5,7 @@ SIM 网关小服务的替身，给 iOS app 在真实服务端就绪之前对着�
 - 单文件，只用 Python 标准库（3.9 及以上），不用装任何依赖。
 - 状态全在内存里，带一批种子数据，重启即重置。
 - 推送：给了 APNs 密钥就经 APNs 真发（借系统自带的 `curl` 和 `openssl`，见下面"真机 + 推送"），没给就只记录，`GET /admin/pushes` 可查。
+  新短信、未接来电的发件人和正文按 `docs/api.md` 5.4 用每台设备的 `push_key` 加密在 `enc` 里（AES-256-GCM，纯 Python 实现，**仅供 mock，不要用于生产**）。
 - SIP 一侧用 `/mock/sip/*` 的假信令通道代替，app 不嵌 SIP 栈也能走完通话流程。
 
 **正式的接口文档是 `../docs/api.md`。** 除 `/admin/*` 和 `/mock/*` 之外，这个 mock 的行为就是真实服务端要实现的样子；两者不一致时以 `docs/api.md` 为准，并请修 mock。
@@ -89,8 +90,12 @@ curl -X POST $B/admin/modem -d '{"online":true,"signal_bars":2}'
 curl -X POST $B/admin/modem -d '{"unreadable":true}'
 curl -X POST $B/admin/modem -d '{"unreadable":false}'
 
-# 推送记录（每台设备的发送结果、APNs 返回的 reason）；?settle=1 等正在发的有结果再返回
+# 推送记录（每台设备的发送结果、APNs 返回的 reason）；?settle=1 等正在发的有结果再返回。
+# 记录里的 payload 是模板：只有占位文案，不带 enc、thread-id，不含明文号码和正文
 curl $B/admin/pushes
+# 某条推送实际发给某台设备的完整负载（带这台设备的 thread-id 和 enc），<id> 是上面记录里的 id；
+# device_id 缺省取最近配对的那台。可以直接交给 simctl push（见下面"模拟器上看推送"）
+curl "$B/admin/pushes/<id>/payload?device_id=d_…"
 # 给每台已配对设备各发一条 VoIP 和一条普通测试推送，返回结果（只发一种：-d '{"kinds":["alert"]}'）
 curl -X POST $B/admin/push-test
 
@@ -130,7 +135,7 @@ B=http://127.0.0.1:8800
 curl -s -X POST $B/admin/push-test | python3 -m json.tool
 # 3. 把 app 切到后台或锁屏，来一通电话：手机应响起系统来电界面
 curl -X POST $B/admin/call -d '{"from":"+8613800138000","ring_seconds":30}'
-# 4. 收一条短信：锁屏上应出现"新短信"通知（mock 不加密正文，所以只有占位文案）
+# 4. 收一条短信：锁屏上应出现发件人和正文（通知服务扩展解密 enc；解不开时是"新短信"占位文案）
 curl -X POST $B/admin/sms -d '{"from":"95588","body":"测试"}'
 ```
 
@@ -158,10 +163,24 @@ python3 mock-gateway/mock_gateway.py --port 8800 --apns-dry-run --apns-key /tmp/
   --apns-key-id TEST000000 --apns-team-id TEAM000000 --apns-topic com.example.simlink
 ```
 
+## 模拟器上看推送
+
+```sh
+B=http://127.0.0.1:8787
+curl -s -X POST $B/admin/sms -d '{"from":"95588","body":"【工商银行】验证码 482913，5分钟内有效。"}' > /dev/null
+ID=$(curl -s $B/admin/pushes | python3 -c 'import json,sys;print(json.load(sys.stdin)["pushes"][-1]["id"])')
+curl -s "$B/admin/pushes/$ID/payload" > /tmp/push.json
+xcrun simctl push booted <bundle id> /tmp/push.json
+```
+
+注意：在 Xcode 27.3 的模拟器上，`simctl push` 是当作本地通知直接加进通知中心的，**不经过通知服务扩展**，
+所以看到的是占位文案"新短信"。扩展的解密只能在真机上经 APNs 看到；它的逻辑由 app 的单元测试覆盖（`NotificationServiceTests`）。
+
 ## 测试
 
 ```sh
-# mock 发 APNs 那部分（JWT 签名、请求头、结果处理、删 token、dry-run），不连 Apple；在仓库根目录执行
+# mock 发 APNs 那部分（JWT 签名、请求头、结果处理、删 token、dry-run）、推送正文加密（NIST 的 AES / GCM 向量、
+# 和 app 共用的固定向量、按设备加密、4 KB 截断、导出负载的调试接口），不连 Apple；在仓库根目录执行
 python3 -m unittest mock-gateway/test_mock_gateway.py
 # app 侧对着 mock 的集成测试见根目录 README；mock 用上面的 dry-run 方式起时，推送用例会验请求细节
 ```
@@ -198,8 +217,6 @@ curl -s -H "Authorization: Bearer $T" -X POST $B/mock/sip/calls/$ID/hangup
 
 ## 没做的
 
-- **推送正文加密**：`docs/api.md` 规定了用 `push_key` 做 AES-256-GCM 加密，标准库没有 AES-GCM，mock 没实现：
-  新短信、未接来电通知只带占位文案，不带 `enc`，锁屏上看不到发件人和正文。
 - **APNs 连接复用**：每条推送起一个 `curl` 子进程，用完就断。mock 的推送量很小没关系，真实服务端要保持长连接（`docs/api.md` 5.0）。
 - **静默推送**（`docs/api.md` 5.5）：mock 不发。
 - **频率限制**：真实服务端应对配对、发短信返回 429 `rate_limited`，mock 不限。

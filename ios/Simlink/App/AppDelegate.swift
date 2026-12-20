@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard !CallUIMode.isTestHost else { return true }
 
         let notifications = NotificationCoordinator(push: push)
-        notifications.onOpen = { [weak self] kind in self?.openNotification(kind) }
+        notifications.onOpen = { [weak self] destination in self?.openNotification(destination) }
         notifications.isEventStreamConnected = { [weak self] in self?.app.session?.connectionState == .connected }
         push.onRequestNotificationPermission = { [weak notifications] in notifications?.requestPermission() }
         notifications.install()
@@ -114,11 +114,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
-    private func openNotification(_ kind: RemoteNotificationKind) {
+    private func openNotification(_ destination: NotificationDestination) {
         guard app.isPaired else { return }
-        switch kind {
-        case .missedCall: app.navigation.selectedTab = .calls
-        case .sms, .other: app.navigation.selectedTab = .messages
+        switch destination {
+        case .thread(let peer):
+            // 和点 app 内横幅一样：先收起"选择文本"，再打开会话。会话还没同步到本地时先是空的，同步完就出现。
+            MessagesUIState.shared.selectingText = nil
+            app.navigation.openThread(peer)
+        case .call(let id):
+            app.navigation.openCall(id)
+        case .tab(.missedCall):
+            app.navigation.selectedTab = .calls
+        case .tab:
+            app.navigation.selectedTab = .messages
         }
     }
 

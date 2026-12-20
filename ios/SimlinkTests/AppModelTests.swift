@@ -201,6 +201,53 @@ struct AppModelTests {
         #expect(store.clearCount == 1)
     }
 
+    // MARK: 与通知服务扩展共享的推送密钥
+
+    @Test("单元测试宿主不碰真实 Keychain")
+    func noSharedKeychainInTestHost() {
+        #expect(AppModel.makePushKeyStore() == nil)
+    }
+
+    @Test("把凭据里的 push_key 写进共享条目，重复写幂等；没有凭据时删掉")
+    func mirrorPushKey() throws {
+        let keys = InMemoryPushKeyStore()
+        AppModel.mirrorPushKey(sampleCredentials, into: keys)
+        AppModel.mirrorPushKey(sampleCredentials, into: keys)
+        #expect(try keys.load() == sampleCredentials.pushKey)
+        AppModel.mirrorPushKey(nil, into: keys)
+        #expect(try keys.load() == nil)
+    }
+
+    @Test("确认没配对、凭据损坏时删掉共享密钥；暂时读不出凭据时不动")
+    func sharedPushKeyFollowsPairingState() throws {
+        let keys = InMemoryPushKeyStore("stale")
+        let store = ScriptedCredentialStore(load: .failure(.keychain(status: -25308)))
+        let app = AppModel(credentialStore: store, pushKeyStore: keys, debugLinksEnabled: false)
+        app.loadCredentialsIfNeeded()
+        #expect(try keys.load() == "stale", "重启后没解锁：凭据还在，扩展解锁后还要用")
+        store.loadResult = .success(nil)
+        app.retryLoadingCredentials()
+        #expect(try keys.load() == nil)
+
+        let corruptKeys = InMemoryPushKeyStore("stale")
+        let corrupt = AppModel(
+            credentialStore: ScriptedCredentialStore(load: .failure(.corruptData)), pushKeyStore: corruptKeys,
+            debugLinksEnabled: false)
+        corrupt.loadCredentialsIfNeeded()
+        #expect(try corruptKeys.load() == nil)
+    }
+
+    @Test("凭据没存进钥匙串时不写共享密钥")
+    func saveFailureDoesNotShareKey() async throws {
+        let keys = InMemoryPushKeyStore()
+        let app = AppModel(
+            credentialStore: ScriptedCredentialStore(saveError: .keychain(status: -34018)), pushKeyStore: keys,
+            debugLinksEnabled: false, pairer: { _, _ in sampleCredentials }, revoker: { _ in })
+        await app.start()
+        await app.pair(link: mockLink)
+        #expect(try keys.load() == nil)
+    }
+
     // MARK: app-5 按设备存的号码列表
 
     @Test func resetRemovesDraftOnlyPeersFromDefaults() throws {

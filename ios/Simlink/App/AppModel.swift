@@ -73,6 +73,8 @@ final class AppModel {
     let peers = PeerDirectory()
 
     @ObservationIgnored private let credentialStore: any CredentialStore
+    /// 与通知服务扩展共享的推送密钥。没配共享访问组（或在单元测试宿主里）时为 nil。
+    @ObservationIgnored private let pushKeyStore: (any PushKeyStore)?
     @ObservationIgnored private let pairer: Pairer
     @ObservationIgnored private let revoker: Revoker
     @ObservationIgnored let debugLinksEnabled: Bool
@@ -87,11 +89,13 @@ final class AppModel {
 
     init(
         credentialStore: any CredentialStore = AppModel.makeCredentialStore(),
+        pushKeyStore: (any PushKeyStore)? = AppModel.makePushKeyStore(),
         debugLinksEnabled: Bool = DebugLinkGate.isEnabledForThisProcess,
         pairer: @escaping Pairer = { try await Pairing.pair(link: $0, deviceName: $1) },
         revoker: @escaping Revoker = { try? await HTTPGatewayClient(credentials: $0).unpair() }
     ) {
         self.credentialStore = credentialStore
+        self.pushKeyStore = pushKeyStore
         self.debugLinksEnabled = debugLinksEnabled
         self.pairer = pairer
         self.revoker = revoker
@@ -99,6 +103,12 @@ final class AppModel {
 
     nonisolated static func makeCredentialStore() -> KeychainCredentialStore {
         KeychainCredentialStore(service: (Bundle.main.bundleIdentifier ?? "io.github.t0saki.simlink") + ".gateway")
+    }
+
+    /// 共享访问组名由构建设置展开进 Info.plist（带 Team ID 前缀）。单元测试宿主不碰真实 Keychain。
+    nonisolated static func makePushKeyStore() -> KeychainPushKeyStore? {
+        guard !CallUIMode.isTestHost, let group = KeychainPushKeyStore.sharedAccessGroup() else { return nil }
+        return KeychainPushKeyStore(accessGroup: group)
     }
 
     var session: Session? {
@@ -141,16 +151,19 @@ final class AppModel {
     private func loadCredentials() {
         do {
             if let credentials = try credentialStore.load() {
+                mirrorPushKey(credentials)
                 let session = Session.open(credentials: credentials, systemUI: makeSystemCallUI())
                 install(session)
                 onSessionChange?(.restored(session))
             } else {
+                mirrorPushKey(nil)
                 state = .unpaired
                 onSessionChange?(.notPaired)
             }
         } catch CredentialStoreError.corruptData {
             AppLog.app.error("凭据已损坏，清掉重新配对")
             try? credentialStore.clear()
+            mirrorPushKey(nil)
             state = .unpaired
             onSessionChange?(.notPaired)
         } catch {
@@ -172,6 +185,27 @@ final class AppModel {
         state = .paired(session)
         if isForeground { session.enterForeground() }
         session.reportDevice()
+    }
+
+    /// 把当前凭据里的 `push_key` 写进和通知服务扩展共享的 Keychain 条目；没有配对时删掉。
+    ///
+    /// 每次有会话（启动恢复、刚配对）都写一遍，幂等：通知扩展上线前就已配对的设备，升级后第一次启动自动补上，
+    /// 不用重新配对。写失败只影响通知能不能显示正文（扩展退回占位文案），不影响配对本身。
+    private func mirrorPushKey(_ credentials: Credentials?) {
+        guard let pushKeyStore else { return }
+        Self.mirrorPushKey(credentials, into: pushKeyStore)
+    }
+
+    nonisolated static func mirrorPushKey(_ credentials: Credentials?, into store: any PushKeyStore) {
+        do {
+            if let credentials {
+                try store.save(credentials.pushKey)
+            } else {
+                try store.clear()
+            }
+        } catch {
+            AppLog.app.error("同步共享推送密钥失败：\(String(describing: error), privacy: .public)")
+        }
     }
 
     // MARK: - 配对
@@ -231,6 +265,7 @@ final class AppModel {
             pairingPhase = .needsNewCode("无法把凭据存进钥匙串。请在网关上重新生成二维码后再配对。")
             return
         }
+        mirrorPushKey(credentials)
         let session = Session.open(credentials: credentials, systemUI: makeSystemCallUI())
         // 新配对从空库开始，避免混进上一个网关的数据。
         await session.wipeLocalData()
@@ -283,6 +318,7 @@ final class AppModel {
         } catch {
             AppLog.app.error("删除凭据失败：\(String(describing: error), privacy: .public)")
         }
+        mirrorPushKey(nil)
         MessagesUIState.shared.reset()
         navigation.reset()
         pairingPhase = .idle

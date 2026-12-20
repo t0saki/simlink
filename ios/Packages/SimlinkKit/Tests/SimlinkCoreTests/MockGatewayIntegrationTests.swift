@@ -263,6 +263,10 @@ struct MockGatewayIntegrationTests {
         #expect(aps["thread-id"] as? String == String(threadID))
         let smsJSON = String(decoding: try JSONSerialization.data(withJSONObject: smsPayload), as: UTF8.self)
         #expect(!smsJSON.contains("95588") && !smsJSON.contains("482913"))
+        // 发件人和正文加密在 enc 里（5.4）：用配对时拿到的 push_key 解得开，排版后和扩展显示的一样。
+        let content = try #require(PushNotificationContent.make(userInfo: smsPayload as [AnyHashable: Any], key: key) { _ in nil })
+        #expect(content.title == "95588" && content.subtitle == "验证码 482913" && content.body == "验证码 482913")
+        #expect(content.threadIdentifier == aps["thread-id"] as? String)
 
         let voipRequest = try #require(voipDelivery["request"] as? [String: Any])
         let voipHeaders = try #require(voipRequest["headers"] as? [String: String])

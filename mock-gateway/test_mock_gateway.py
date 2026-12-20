@@ -19,6 +19,8 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -354,6 +356,170 @@ class ApnsTests(unittest.TestCase):
         cfg = self.apns().curl_config(
             {"url": "https://x/3/device/ab", "headers": {"apns-topic": "t"}, "payload": {"s": 'q"\\'}}, "JWT")
         self.assertIn('data-binary = "{\\"s\\":\\"q\\\\\\"\\\\\\\\\\"}"', cfg)
+
+
+class PushCryptoTests(unittest.TestCase):
+    """推送正文加密（docs/api.md 5.4）：纯 Python 的 AES-256-GCM 和加密推送的组装。"""
+
+    # 和 app 共用的固定向量（docs/api.md 5.4 末尾；Swift 侧 PushNotificationContentTests 断言同一个 enc）
+    SHARED_KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="  # 0x00…0x1f
+    SHARED_NONCE = bytes.fromhex("cafebabefacedbaddecaf888")
+    SHARED_PLAIN = ('{"title": "95588", "body": "【工商银行】验证码 482913，5分钟内有效。", "peer": "95588", '
+                    '"id": "m_27ad30b935f857ee", "ts": 1797741312987}')
+    SHARED_ENC = ("yv66vvrO263eyviI8YHUT94WKjl8K3/kTiixBy8M4HO9dg4NbOUkU10J9Roa9STTRz3a1M76pIuyEsnP1bwG0EQqCfAXqkMF"
+                  "j9dY/u23u/rJrc9AtVyj+DSXFq6QU4b9eAnhLdrIEQI2o7zI+EL+xbWfhNsoB2ougogrrIWYKGz++ainGSF8XARy1vAIDjc1"
+                  "h0JKn+MQLnqpcL6ChvgUJbQsjBQ9ZvdpQDWbpxUMRGTXjekL")
+
+    def test_aes256_block_fips197(self):
+        # FIPS-197 附录 C.3（AES-256）
+        rk = mg._aes256_round_keys(bytes(range(32)))
+        self.assertEqual(mg._aes_encrypt_block(rk, bytes.fromhex("00112233445566778899aabbccddeeff")).hex(),
+                         "8ea2b7ca516745bfeafc49904b496089")
+
+    def test_gcm_published_vectors(self):
+        # GCM 规范（McGrew & Viega）的 AES-256 测试用例 13–16，NIST 的 GCM 测试向量里也有
+        k15 = bytes.fromhex("feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308")
+        iv15 = bytes.fromhex("cafebabefacedbaddecaf888")
+        p15 = bytes.fromhex("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
+                            "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b391aafd255")
+        c15 = ("522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa"
+               "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662898015ad")
+        cases = [
+            # (名字, 密钥, nonce, 明文, AAD, 密文, tag)
+            ("13", bytes(32), bytes(12), b"", b"", "", "530f8afbc74536b9a963b4f1c4cb738b"),
+            ("14", bytes(32), bytes(12), bytes(16), b"", "cea7403d4d606b6e074ec5d3baf39d18",
+             "d0d1c8a799996bf0265b98b5d48ab919"),
+            ("15", k15, iv15, p15, b"", c15, "b094dac5d93471bdec1a502270e3cc6c"),
+            ("16", k15, iv15, p15[:60], bytes.fromhex("feedfacedeadbeeffeedfacedeadbeefabaddad2"), c15[:120],
+             "76fc6ece0f4e1768cddf8853bb2d551b"),
+        ]
+        for name, key, iv, p, aad, c, t in cases:
+            with self.subTest(case=name):
+                g = mg.AesGcm(key)
+                out = g.encrypt(iv, p, aad)
+                self.assertEqual(out.hex(), c + t)
+                self.assertEqual(g.decrypt(iv, out, aad), p)
+
+    def test_shared_vector_with_app(self):
+        plain = json.loads(self.SHARED_PLAIN)
+        self.assertEqual(mg.push_plaintext_bytes(plain), self.SHARED_PLAIN.encode())
+        self.assertEqual(mg.encrypt_push(self.SHARED_KEY, plain, nonce=self.SHARED_NONCE), self.SHARED_ENC)
+        self.assertEqual(mg.decrypt_push(self.SHARED_KEY, self.SHARED_ENC), plain)
+
+    def test_tampering_rejected(self):
+        raw = bytearray(base64.b64decode(self.SHARED_ENC))
+        key = base64.b64decode(self.SHARED_KEY)
+        for i in (12, len(raw) - 20, len(raw) - 1):  # 密文开头、密文末尾、tag
+            bad = bytearray(raw)
+            bad[i] ^= 0x01
+            with self.subTest(byte=i), self.assertRaises(ValueError):
+                mg.AesGcm(key).decrypt(bytes(bad[:12]), bytes(bad[12:]))
+        with self.assertRaises(ValueError):
+            mg.AesGcm(bytes(32)).decrypt(bytes(raw[:12]), bytes(raw[12:]))  # 密钥不对
+        with self.assertRaises(ValueError):
+            mg.AesGcm(bytes(16))  # 不是 AES-256
+
+    def test_random_nonce_each_time(self):
+        plain = {"title": "t", "body": "b", "peer": "p", "id": "i", "ts": 1}
+        a, b = mg.encrypt_push(self.SHARED_KEY, plain), mg.encrypt_push(self.SHARED_KEY, plain)
+        self.assertNotEqual(base64.b64decode(a)[:12], base64.b64decode(b)[:12])
+
+    def store(self, devices=2):
+        s = mg.Store({}, mg.Apns())
+        for i in range(devices):
+            s.devices["bearer-%d" % i] = {"device_id": "d_%d" % i, "name": "t",
+                                         "push_key": base64.b64encode(bytes([i + 7]) * 32).decode(), "info": {}}
+        return s
+
+    def test_sms_push_encrypted_per_device(self):
+        s = self.store()
+        body = "【工商银行】验证码 482913，5分钟内有效。"
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            m = s.inbound_sms("95588", body)
+        entry = s.pushes[-1]
+        # 记录里的是模板：只有占位文案，没有 enc、thread-id，也没有明文
+        recorded = json.dumps(entry["payload"], ensure_ascii=False)
+        self.assertNotIn("enc", entry["payload"])
+        for secret in ("95588", "482913"):
+            self.assertNotIn(secret, recorded)
+            self.assertNotIn(secret, out.getvalue())
+        for dev in s.devices.values():
+            p = s.push_payloads[entry["id"]][dev["device_id"]]
+            self.assertEqual(p["aps"]["alert"], {"title": "新短信", "body": "新短信"})
+            self.assertEqual(p["aps"]["mutable-content"], 1)
+            key = base64.b64decode(dev["push_key"])
+            self.assertEqual(p["aps"]["thread-id"], hmac.new(key, b"95588", hashlib.sha256).hexdigest()[:16])
+            self.assertEqual(mg.decrypt_push(dev["push_key"], p["enc"]),
+                             {"title": "95588", "body": body, "peer": "95588", "id": m["id"], "ts": m["ts"]})
+        a, b = (s.push_payloads[entry["id"]][d]["enc"] for d in ("d_0", "d_1"))
+        self.assertNotEqual(a, b)  # 每台设备各用自己的密钥
+
+    def test_missed_call_push_encrypted(self):
+        s = self.store(devices=1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            c = s.incoming_call("+862158881234", 300)
+            s.end_call(c["id"], remote=True)
+        entry = s.pushes[-1]
+        self.assertEqual(entry["payload"]["type"], "call_missed")
+        p = s.push_payloads[entry["id"]]["d_0"]
+        self.assertNotIn("thread-id", p["aps"])  # 5.3 没有 thread-id
+        self.assertEqual(mg.decrypt_push(s.devices["bearer-0"]["push_key"], p["enc"]),
+                         {"title": "未接来电", "body": "+862158881234", "peer": "+862158881234", "id": c["id"],
+                          "ts": c["start_ts"]})
+        self.assertNotIn("+862158881234", json.dumps(entry["payload"]))
+
+    def test_long_body_truncated_to_4kb(self):
+        s = self.store(devices=1)
+        body = "很长的短信😀" * 1000
+        with contextlib.redirect_stdout(io.StringIO()):
+            s.inbound_sms("+8613800138000", body)
+        p = s.push_payloads[s.pushes[-1]["id"]]["d_0"]
+        size = len(json.dumps(p, separators=(",", ":")).encode())
+        self.assertLessEqual(size, mg.PUSH_MAX_BYTES)
+        self.assertGreater(size, mg.PUSH_MAX_BYTES - 8)  # 取的是放得下的最长前缀
+        plain = mg.decrypt_push(s.devices["bearer-0"]["push_key"], p["enc"])
+        self.assertIs(plain["truncated"], True)
+        self.assertTrue(body.startswith(plain["body"]))
+        # 不超的不加 truncated
+        with contextlib.redirect_stdout(io.StringIO()):
+            s.inbound_sms("+8613800138000", "短的")
+        p = s.push_payloads[s.pushes[-1]["id"]]["d_0"]
+        self.assertNotIn("truncated", mg.decrypt_push(s.devices["bearer-0"]["push_key"], p["enc"]))
+
+    def test_admin_payload_endpoint(self):
+        s = self.store()
+        mg.Handler.store = s
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), mg.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d" % srv.server_port
+
+        def get(path):
+            try:
+                with urllib.request.urlopen(base + path, timeout=5) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, json.loads(e.read())
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                s.inbound_sms("95588", "验证码 482913")
+                pid = s.pushes[-1]["id"]
+                status, latest = get("/admin/pushes/%d/payload" % pid)  # 缺省：最近配对的那台
+                self.assertEqual(status, 200)
+                self.assertEqual(latest, s.push_payloads[pid]["d_1"])
+                status, first = get("/admin/pushes/%d/payload?device_id=d_0" % pid)
+                self.assertEqual(first, s.push_payloads[pid]["d_0"])
+                self.assertEqual(mg.decrypt_push(s.devices["bearer-0"]["push_key"], first["enc"])["body"],
+                                 "验证码 482913")
+                self.assertEqual(get("/admin/pushes/%d/payload?device_id=d_x" % pid)[0], 404)
+                self.assertEqual(get("/admin/pushes/999/payload")[0], 404)
+                # /admin/pushes 里照旧只有模板
+                status, log = get("/admin/pushes")
+                self.assertNotIn("482913", json.dumps(log, ensure_ascii=False))
+                self.assertNotIn("enc", log["pushes"][-1]["payload"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

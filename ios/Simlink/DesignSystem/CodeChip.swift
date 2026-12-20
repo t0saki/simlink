@@ -1,16 +1,6 @@
 import SimlinkCore
 import SwiftUI
 
-extension VerificationCode.Kind {
-    /// "验证码" / "取件码"
-    var label: String {
-        switch self {
-        case .verification: "验证码"
-        case .pickup: "取件码"
-        }
-    }
-}
-
 /// 一键复制验证码 / 取件码的按钮：显示码本身，点一下复制、轻触反馈、短暂显示"已复制"。
 ///
 /// 验证码按敏感内容复制（不同步到其他设备、10 分钟后自动清掉）；取件码按普通文字复制。

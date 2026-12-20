@@ -319,6 +319,172 @@ class Apns:
                 "apns_unique_id": unique_id.strip() or None}
 
 
+# ---------- 推送正文加密：AES-256-GCM（docs/api.md 5.4） ----------
+#
+# 仅供 mock，不要用于生产。标准库没有 AES-GCM，mock 又不引入第三方依赖，所以照 FIPS-197（AES）和
+# NIST SP 800-38D（GCM）写了一个纯 Python 版：慢（一条推送几十毫秒）、不防时序侧信道。
+# 真实服务端请用成熟的库（如 Python 的 cryptography，见 5.4 的参考写法）。
+# test_mock_gateway.py 用 NIST 公开的向量和 app 共用的固定向量验证它。
+
+def _xtime(a):
+    """GF(2^8) 里乘 x（AES 的多项式 x^8 + x^4 + x^3 + x + 1）。"""
+    a <<= 1
+    return (a ^ 0x11B) if a & 0x100 else a
+
+
+def _make_sbox():
+    """按定义生成 S 盒：GF(2^8) 求逆再做仿射变换（省得抄一张 256 项的表）。"""
+    sbox = [0x63] * 256
+    p = q = 1
+    while True:
+        # p 遍历 3 的幂（乘 3），q 同步除以 3，于是 q 始终是 p 的乘法逆元
+        p = p ^ ((p << 1) & 0xFF) ^ (0x1B if p & 0x80 else 0)
+        q ^= q << 1
+        q ^= q << 2
+        q ^= q << 4
+        q &= 0xFF
+        if q & 0x80:
+            q ^= 0x09
+        x = q
+        for s in (1, 2, 3, 4):
+            x ^= ((q << s) | (q >> (8 - s))) & 0xFF
+        sbox[p] = x ^ 0x63
+        if p == 1:
+            return sbox
+
+
+_SBOX = _make_sbox()
+
+
+def _aes256_round_keys(key):
+    """AES-256 密钥扩展：60 个字，分成 15 个 16 字节的轮密钥。"""
+    words = [list(key[i:i + 4]) for i in range(0, 32, 4)]
+    rcon = 1
+    for i in range(8, 60):
+        t = list(words[i - 1])
+        if i % 8 == 0:
+            t = [_SBOX[b] for b in t[1:] + t[:1]]
+            t[0] ^= rcon
+            rcon = _xtime(rcon)
+        elif i % 8 == 4:
+            t = [_SBOX[b] for b in t]
+        words.append([a ^ b for a, b in zip(words[i - 8], t)])
+    return [sum(words[r * 4:r * 4 + 4], []) for r in range(15)]
+
+
+def _aes_encrypt_block(round_keys, block):
+    """加密一个 16 字节块。状态按列存：第 i 字节是第 i % 4 行、第 i // 4 列。"""
+    s = [b ^ k for b, k in zip(block, round_keys[0])]
+    for rnd in range(1, 15):
+        s = [_SBOX[b] for b in s]
+        s = [s[(i + 4 * (i % 4)) % 16] for i in range(16)]  # ShiftRows：第 r 行左移 r 格
+        if rnd != 14:  # 最后一轮没有 MixColumns
+            mixed = []
+            for c in range(0, 16, 4):
+                a = s[c:c + 4]
+                x = a[0] ^ a[1] ^ a[2] ^ a[3]
+                mixed += [a[j] ^ x ^ _xtime(a[j] ^ a[(j + 1) % 4]) for j in range(4)]
+            s = mixed
+        s = [b ^ k for b, k in zip(s, round_keys[rnd])]
+    return bytes(s)
+
+
+def _gf128_mul(x, y):
+    """GHASH 的乘法（SP 800-38D 算法 1），块按大端整数表示。"""
+    z, v = 0, y
+    for i in range(127, -1, -1):
+        if (x >> i) & 1:
+            z ^= v
+        v = (v >> 1) ^ (0xE1 << 120) if v & 1 else v >> 1
+    return z
+
+
+class AesGcm:
+    """AES-256-GCM，96 位 nonce、128 位 tag。仅供 mock（见本节开头）。"""
+
+    def __init__(self, key):
+        if len(key) != 32:
+            raise ValueError("AES-256 的密钥必须是 32 字节")
+        self._rk = _aes256_round_keys(key)
+        self._h = int.from_bytes(_aes_encrypt_block(self._rk, bytes(16)), "big")
+
+    def _ctr(self, nonce, data):
+        """GCTR，从 inc32(J0) 开始（J0 = nonce ‖ 0x00000001）。"""
+        out = bytearray()
+        for n, i in enumerate(range(0, len(data), 16)):
+            ks = _aes_encrypt_block(self._rk, nonce + ((n + 2) & 0xFFFFFFFF).to_bytes(4, "big"))
+            out += bytes(a ^ b for a, b in zip(data[i:i + 16], ks))
+        return bytes(out)
+
+    def _tag(self, nonce, aad, ct):
+        y = 0
+        for part in (aad, ct):
+            for i in range(0, len(part), 16):
+                y = _gf128_mul(y ^ int.from_bytes(part[i:i + 16].ljust(16, b"\x00"), "big"), self._h)
+        y = _gf128_mul(y ^ ((len(aad) * 8) << 64 | len(ct) * 8), self._h)
+        return (y ^ int.from_bytes(_aes_encrypt_block(self._rk, nonce + b"\x00\x00\x00\x01"), "big")).to_bytes(16, "big")
+
+    def encrypt(self, nonce, plaintext, aad=b""):
+        """返回 ciphertext ‖ tag（和 cryptography 的 AESGCM.encrypt 一样）。"""
+        if len(nonce) != 12:
+            raise ValueError("nonce 必须是 12 字节")
+        ct = self._ctr(nonce, plaintext)
+        return ct + self._tag(nonce, aad, ct)
+
+    def decrypt(self, nonce, data, aad=b""):
+        if len(nonce) != 12 or len(data) < 16:
+            raise ValueError("nonce 或密文长度不对")
+        ct, tag = data[:-16], data[-16:]
+        if not hmac.compare_digest(self._tag(nonce, aad, ct), tag):
+            raise ValueError("tag 校验失败")
+        return self._ctr(nonce, ct)
+
+
+# 整个推送负载（按发给 APNs 的紧凑 JSON 计）不能超过 4 KB（docs/api.md 5.2）
+PUSH_MAX_BYTES = 4096
+
+
+def push_plaintext_bytes(plain):
+    """明文 JSON 的 UTF-8 字节（5.4：ensure_ascii=False）。"""
+    return json.dumps(plain, ensure_ascii=False).encode("utf-8")
+
+
+def encrypt_push(push_key, plain, nonce=None):
+    """按 5.4 加密推送明文：base64(nonce ‖ ciphertext ‖ tag)。push_key 是配对时下发的 base64 串。"""
+    nonce = nonce or secrets.token_bytes(12)
+    sealed = AesGcm(base64.b64decode(push_key)).encrypt(nonce, push_plaintext_bytes(plain))
+    return base64.b64encode(nonce + sealed).decode()
+
+
+def decrypt_push(push_key, enc):
+    raw = base64.b64decode(enc)
+    return json.loads(AesGcm(base64.b64decode(push_key)).decrypt(raw[:12], raw[12:]).decode("utf-8"))
+
+
+def push_size(payload, plain, thread_id):
+    """加密后整条负载的字节数。enc 的长度只取决于明文长度，不用真的加密。"""
+    sample = copy.deepcopy(payload)
+    if thread_id:
+        sample["aps"]["thread-id"] = "0" * 16
+    sample["enc"] = "A" * (4 * ((12 + len(push_plaintext_bytes(plain)) + 16 + 2) // 3))
+    return len(json.dumps(sample, separators=(",", ":")).encode())
+
+
+def fit_push_plaintext(payload, plain, thread_id):
+    """负载超过 4 KB 时按码位截断 body 并加 truncated: true（5.2），取放得下的最长前缀。"""
+    if push_size(payload, plain, thread_id) <= PUSH_MAX_BYTES:
+        return plain
+    body = plain["body"]
+    lo, hi = 0, len(body)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if push_size(payload, dict(plain, body=body[:mid], truncated=True), thread_id) <= PUSH_MAX_BYTES:
+            lo = mid
+        else:
+            hi = mid - 1
+    return dict(plain, body=body[:lo], truncated=True)
+
+
 class Store:
     def __init__(self, cfg, apns=None):
         self.cfg = cfg
@@ -343,6 +509,7 @@ class Store:
             # call_id -> {"invites": {device_id: 收到 INVITE 的事件流连接}, "owner": device_id}，不进通话记录
             self.call_meta = {}
             self.pushes = []
+            self.push_payloads = {}  # 推送 id -> {device_id: 实际发给这台设备的负载}，不进 /admin/pushes
             self.push_seq = 0
             self.modem = {
                 "online": True,
@@ -374,19 +541,35 @@ class Store:
         missed = sum(1 for c in self.calls.values() if c["result"] == "missed" and not c["seen"])
         return unread + missed
 
-    def push(self, kind, payload, peer=None, collapse_id=None):
+    def push(self, kind, payload, peer=None, collapse_id=None, secret=None):
         """记录一条推送；配了 APNs 时给每台上报过对应 token 的设备各发一条（后台线程，不阻塞请求线程）。
 
         kind：voip 发往 voip_token，alert 发往 apns_token（docs/api.md 第 5 节）。
-        peer 只用来给每台设备算 thread-id（不能放明文号码）。返回 (记录, 发送线程)。
+        peer 只用来给每台设备算 thread-id（不能放明文号码）。
+        secret 是要加密的明文（5.2 / 5.3），用每台设备自己的 push_key 加密成 enc；超过 4 KB 时先截断正文。
+        记录里的 payload 是不带 thread-id、enc 的模板，不含明文。返回 (记录, 发送线程)。
         """
         field = "voip_token" if kind == "voip" else "apns_token"
+        per_device = kind == "alert" and (peer is not None or secret is not None)
+        if secret is not None:
+            secret = fit_push_plaintext(payload, secret, thread_id=peer is not None)
         jobs = []
         with self.lock:
             self.push_seq += 1
             entry = {"id": self.push_seq, "ts": now_ms(), "kind": kind, "payload": payload,
                      "apns": self.apns.mode, "deliveries": []}
+            device_payloads = {}
             for dev in self.devices.values():
+                p = payload
+                if per_device:
+                    p = copy.deepcopy(payload)
+                    if peer is not None:
+                        key = base64.b64decode(dev["push_key"])
+                        p["aps"]["thread-id"] = hmac.new(key, peer.encode(), hashlib.sha256).hexdigest()[:16]
+                    if secret is not None:
+                        p["enc"] = encrypt_push(dev["push_key"], secret)
+                # 没配 APNs、没上报 token 的设备也留一份，调试接口（GET /admin/pushes/<id>/payload）导出给 simctl push 用
+                device_payloads[dev["device_id"]] = p
                 info = dev["info"]
                 token = info.get(field)
                 d = {"device_id": dev["device_id"]}
@@ -406,16 +589,14 @@ class Store:
                     env = "sandbox"  # 设备没报时按开发包算：Debug 包的 token 只在 sandbox 有效
                 bundle = info.get("bundle_id")
                 topic = bundle if isinstance(bundle, str) and BUNDLE_ID.fullmatch(bundle) else self.apns.topic
-                p = payload
-                if kind == "alert" and peer is not None:
-                    p = copy.deepcopy(payload)
-                    key = base64.b64decode(dev["push_key"])
-                    p["aps"]["thread-id"] = hmac.new(key, peer.encode(), hashlib.sha256).hexdigest()[:16]
                 req = self.apns.request(kind, token, env, topic, p, collapse_id)
                 d.update(env=env, topic=req["headers"]["apns-topic"], status="pending")
                 jobs.append((d, dev, field, token, req))
             self.pushes.append(entry)
             del self.pushes[:-200]
+            self.push_payloads[entry["id"]] = device_payloads
+            for old in [i for i in self.push_payloads if i <= entry["id"] - 200]:
+                del self.push_payloads[old]
         skipped = sum(1 for d in entry["deliveries"] if d["status"] == "skipped")
         what = " ".join(filter(None, (payload.get("type"), payload.get("call_id") or payload.get("id"))))
         log("[push:%s] %s：%d 台设备待发%s%s" % (
@@ -488,8 +669,7 @@ class Store:
             }
             self._put_message(m)
             if notify:
-                # alert 里只放占位文案，发件人和正文不经 Apple 明文传（docs/api.md 5.2）。
-                # mock 不带 enc：标准库没有 AES-GCM。
+                # alert 里只放占位文案，发件人和正文加密在 enc 里，不经 Apple 明文传（docs/api.md 5.2）。
                 self.push("alert", {
                     "aps": {
                         "alert": {"title": "新短信", "body": "新短信"},
@@ -498,7 +678,7 @@ class Store:
                         "badge": self.badge(),
                     },
                     "v": 1, "type": "sms", "id": m["id"],
-                }, peer=peer)
+                }, peer=peer, secret={"title": peer, "body": body, "peer": peer, "id": m["id"], "ts": m["ts"]})
             return m
 
     def send_sms(self, to, body, client_id):
@@ -687,7 +867,8 @@ class Store:
                         "badge": self.badge(),
                     },
                     "v": 1, "type": "call_missed", "call_id": c["id"],
-                })
+                }, secret={"title": "未接来电", "body": c["peer"], "peer": c["peer"], "id": c["id"],
+                           "ts": c["start_ts"]})
             return c
 
     def reject_call(self, cid):
@@ -1279,6 +1460,29 @@ def admin_pushes(h):
             s.push_settled.wait_for(
                 lambda: all(d["status"] != "pending" for e in s.pushes for d in e["deliveries"]), timeout=15)
         return {"apns": s.apns.mode, "pushes": copy.deepcopy(s.pushes)}
+
+
+@route("GET", "/admin/pushes/([0-9]+)/payload", auth=False)
+def admin_push_payload(h, push_id):
+    """调试用：某条推送实际发给某台设备的完整负载（带这台设备的 thread-id 和 enc），
+    可以直接交给 `xcrun simctl push` 在模拟器上触发通知服务扩展。
+
+    ?device_id= 缺省时取最近配对的那台。负载里只有密文，不含明文正文和号码。
+    """
+    s = h.store
+    with s.lock:
+        payloads = s.push_payloads.get(int(push_id))
+        if payloads is None:
+            raise ApiError(404, "not_found", "没有这条推送（或已滚出最近 200 条）")
+        device_id = h.query.get("device_id")
+        if not device_id:
+            recent = [d["device_id"] for d in s.devices.values() if d["device_id"] in payloads]
+            if not recent:
+                raise ApiError(404, "not_found", "这条推送没有发给任何仍配对的设备")
+            device_id = recent[-1]
+        if device_id not in payloads:
+            raise ApiError(404, "not_found", "这条推送没有发给这台设备")
+        return copy.deepcopy(payloads[device_id])
 
 
 @route("POST", "/admin/push-test", auth=False)

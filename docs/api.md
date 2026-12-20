@@ -460,7 +460,7 @@ apns-priority: 10
 ```
 
 - `aps.alert` 里**只放占位文案**，真实的发件人和正文在 `enc` 里，由通知服务扩展解密后替换（同时把验证码提到显眼的位置、把号码换成联系人名）。扩展解密失败时用户看到的就是占位文案。
-- `thread-id`：通知分组键，不能放明文号码。用 `HMAC-SHA256(push_key, peer)` 的前 16 个十六进制字符；扩展解密后会改成真实会话。
+- `thread-id`：通知分组键，不能放明文号码。用 `HMAC-SHA256(push_key, peer)` 的前 16 个十六进制字符；扩展解密后按同一算法设置分组（未接来电也是），同一个对端的通知分在一组。
 - `badge`：未读短信数 + 未看过的未接来电数。推送只在来消息时设角标；用户在 app 里读掉之后由 **app** 按本地同样口径的计数改角标（全读完时顺带清掉通知中心里的旧通知），服务端不用为"已读"发推送。
 - 明文（加密前的 JSON）：
 
@@ -500,7 +500,27 @@ nonce = os.urandom(12)
 enc = base64.b64encode(nonce + AESGCM(key).encrypt(nonce, json.dumps(plain, ensure_ascii=False).encode(), None)).decode()
 ```
 
-> **状态：mock 没有实现加密**（Python 标准库没有 AES-GCM）：mock 发的新短信、未接来电通知按 5.2 / 5.3 只带占位文案和 `thread-id`，**不带 `enc`**，所以锁屏上只看到"新短信""未接来电"，看不到发件人和正文；点开 app 同步后才看得到。app 的通知服务扩展也还没做。两边实现加密时以本节为准。
+固定测试向量（mock 的 `test_mock_gateway.py` 和 app 的 `PushNotificationContentTests` 都断言它，实现服务端时可以拿来核对）：
+
+```
+push_key = AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=        （字节 0x00…0x1f）
+nonce    = cafebabefacedbaddecaf888                            （十六进制，测试专用；正式发送必须随机）
+明文     = {"title": "95588", "body": "【工商银行】验证码 482913，5分钟内有效。", "peer": "95588", "id": "m_27ad30b935f857ee", "ts": 1797741312987}
+enc      = yv66vvrO263eyviI8YHUT94WKjl8K3/kTiixBy8M4HO9dg4NbOUkU10J9Roa9STTRz3a1M76pIuyEsnP1bwG0EQqCfAXqkMFj9dY/u23u/rJrc9AtVyj+DSXFq6QU4b9eAnhLdrIEQI2o7zI+EL+xbWfhNsoB2ougogrrIWYKGz++ainGSF8XARy1vAIDjc1h0JKn+MQLnqpcL6ChvgUJbQsjBQ9ZvdpQDWbpxUMRGTXjekL
+```
+
+明文是 `json.dumps(…, ensure_ascii=False)` 的 UTF-8 字节（默认分隔符 `", "`、`": "`）。app 只解析 JSON，不在乎分隔符和字段顺序，但核对向量时字节要一致。
+
+**app 侧（通知服务扩展 `SimlinkNotificationService`）：**
+
+- 新短信：标题是联系人姓名（按号码单条查通讯录，沿用 app 的通讯录授权），查不到用格式化后的号码，字母发件人原样，隐藏号码显示"未知号码"；正文原样（`truncated` 时末尾加"…"）；识别出验证码 / 取件码时副标题是"验证码 482913"这样的写法。
+- 未接来电：标题"未接来电"，正文是联系人姓名或格式化后的号码。
+- `thread-id` 改成 app 按同一算法（`HMAC-SHA256(push_key, peer)` 前 16 位）算出的值，同一个对端的短信和未接来电分在一组；把明文里的 `peer` 写回通知的 userInfo，用户点开时直接打开那个会话（未接来电按 `call_id` 打开通话详情）。
+- 明文里的 `id` 必须和外层的 `id`（短信）/ `call_id`（未接来电）一致，否则当作解不开：没有 AAD 时密文不绑定是哪条推送，这样防止把别的推送的 `enc` 挪过来。
+- `v` 不是 1、`type` 不认识、缺 `enc`、解密失败、明文字段缺失时保留服务端的占位文案。
+- 密钥放在 app 和扩展共享的 Keychain 访问组里（只放 `push_key`，bearer token 不在里面），可访问性"首次解锁后、仅本机"，锁屏时也能解密。app 每次启动恢复会话、配对成功时写入，解除配对时删除；扩展上线前就已配对的设备升级后第一次启动 app 即补上，不用重新配对（在那之前收到的通知仍是占位文案）。
+
+**mock**：已实现（纯 Python 的 AES-256-GCM，只给 mock 用），新短信、未接来电通知按 5.2 / 5.3 带 `enc`，每台设备用自己的 `push_key` 加密；超过 4 KB 时截断 `body` 并加 `"truncated": true`。`/admin/pushes` 里记录的是不带 `enc`、`thread-id` 的模板，不含明文。
 
 ### 5.5 静默推送（可选）
 
@@ -669,7 +689,7 @@ DTMF 全程走 RFC 4733，由 Asterisk 转给模块。
 
 ### 8.2 管理接口 `/admin/*`（无需鉴权）
 
-制造事件用：`GET /admin/pair`、`POST /admin/sms`、`POST /admin/call`、`POST /admin/calls/{id}/answer`、`POST /admin/calls/{id}/end`、`POST /admin/modem`、`GET /admin/pushes`、`POST /admin/push-test`、`POST /admin/reset`。用法见 `mock-gateway/README.md`。
+制造事件用：`GET /admin/pair`、`POST /admin/sms`、`POST /admin/call`、`POST /admin/calls/{id}/answer`、`POST /admin/calls/{id}/end`、`POST /admin/modem`、`GET /admin/pushes`、`GET /admin/pushes/<id>/payload`、`POST /admin/push-test`、`POST /admin/reset`。用法见 `mock-gateway/README.md`。
 
 推送相关的两个（见 8.4）：
 
@@ -690,7 +710,8 @@ mock 启动参数，给每个 `/v1`、`/mock` 请求加固定延迟，模拟跨�
 - 发送在后台线程里，不阻塞 mock 的请求线程；结果记进 `/admin/pushes`，日志里打 HTTP 状态和 `reason`。
 - 设备上报的 `bundle_id` 优先于 `--apns-topic`（2.3）；token 不是小写十六进制的跳过。
 - dry-run 里以 `dead` 结尾的 token 模拟 APNs 回 410 `Unregistered`，用来测删 token 的逻辑。
-- 新短信、未接来电通知不带 `enc`（见 5.4 的状态说明）。
+- 新短信、未接来电通知带 `enc`（5.4），加密是纯 Python 实现的 AES-256-GCM，只给 mock 用。
+- `GET /admin/pushes/<推送 id>/payload[?device_id=<设备>]`（仅 mock）：某条推送实际发给某台设备的完整负载（带它的 `thread-id` 和 `enc`，只有密文），缺省取最近配对的设备。用来交给 `xcrun simctl push` 或核对加密。
 
 ---
 

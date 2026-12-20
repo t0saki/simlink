@@ -57,6 +57,8 @@
 		<string>INStartCallIntent</string>
 		<string>INStartAudioCallIntent</string>
 	</array>
+	<key>SimlinkSharedKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID).shared</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

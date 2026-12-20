@@ -12,6 +12,14 @@ public struct VerificationCode: Hashable, Sendable {
         case verification
         /// 快递、外卖取件码。
         case pickup
+
+        /// 界面和通知里的叫法："验证码" / "取件码"。app 内横幅、列表和通知服务扩展共用这一处。
+        public var label: String {
+            switch self {
+            case .verification: "验证码"
+            case .pickup: "取件码"
+            }
+        }
     }
 
     /// 要复制的串（`G-123456` 只取 `123456`；取件码保留连字符；分段验证码 `123-456` 去掉连字符）。

@@ -11,8 +11,8 @@ import os
 final class NotificationCoordinator: NSObject {
     private let center = UNUserNotificationCenter.current()
     private let push: PushCenter
-    /// 用户点了系统通知：交给 app 决定切到哪个 tab。
-    var onOpen: (@MainActor (RemoteNotificationKind) -> Void)?
+    /// 用户点了系统通知：交给 app 打开对应的会话 / 通话，或者只切 tab。
+    var onOpen: (@MainActor (NotificationDestination) -> Void)?
     /// 当前会话的事件流是否连着。连着时 app 内能实时看到新短信，前台就不再弹系统通知。
     var isEventStreamConnected: @MainActor () -> Bool = { false }
 
@@ -115,10 +115,11 @@ extension NotificationCoordinator: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let kind = RemoteNotificationKind(userInfo: response.notification.request.content.userInfo)
+        // userInfo 里的 peer 是通知服务扩展解密后写回的（docs/api.md 5.2）；解密失败时没有，只切 tab。
+        let destination = NotificationDestination(userInfo: response.notification.request.content.userInfo)
         let opened = response.actionIdentifier == UNNotificationDefaultActionIdentifier
         Task { @MainActor in
-            if opened { self.onOpen?(kind) }
+            if opened { self.onOpen?(destination) }
         }
         completionHandler()
     }

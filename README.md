@@ -27,10 +27,12 @@ ios/
     Platform/             CallKit 适配器、PushKit 入口、推送 token 上报、通知权限与点按跳转、通话音频会话与录音
     DesignSystem/         共用组件和格式：头像、验证码胶囊、状态行、时间格式、触感、剪贴板
     Features/             Pairing / Messages / Calls / Settings
-  SimlinkTests/           app 层的单元测试（配对状态机、调试深链开关、横幅判定、CallKit 适配器、token 上报、录音状态机）
+  SimlinkNotificationService/  通知服务扩展：解密新短信、未接来电推送的正文，显示联系人姓名、突出验证码（只依赖 SimlinkCore）
+  SimlinkTests/           app 层的单元测试（配对状态机、调试深链开关、横幅判定、CallKit 适配器、token 上报、录音状态机、
+                          通知服务扩展的入口类、Keychain 访问组）
   SimlinkUITests/         跨功能的界面测试（真实点按）
   Packages/SimlinkKit/    业务逻辑（Swift 包，带单元测试）
-    SimlinkCore           模型、号码分类与格式、网关客户端、配对、事件流、Keychain、验证码识别
+    SimlinkCore           模型、号码分类与格式、网关客户端、配对、事件流、Keychain、验证码识别、推送正文解密与排版
     SimlinkStore          本地库（GRDB）、同步引擎、发短信与各种写操作
     SimlinkCalls          通话状态机（CallManager）、接 SIP / CallKit 的接缝、VoIP 推送的处理决策
 ```
@@ -98,6 +100,9 @@ xcodebuild test -project ios/Simlink.xcodeproj -scheme Simlink \
 DEVELOPMENT_TEAM = ABCDE12345
 SIMLINK_BUNDLE_ID = com.example.simlink
 ```
+
+app 里嵌着通知服务扩展，bundle id 是 `$(SIMLINK_BUNDLE_ID).NotificationService`，自动签名时会一起建 App ID 和描述文件。
+两者的 entitlements 里有 `keychain-access-groups`（`$(AppIdentifierPrefix)` 开头，Team 前缀在签名时展开），不需要在开发者账号里另开能力。
 
 真机访问 mock 时，去掉 `--host 127.0.0.1`，用 `--public-url http://<电脑的局域网地址>:8800` 启动 mock，让配对链接里带上手机能访问到的地址。正式环境的网关地址只来自配对二维码，app 里不写死任何域名。
 
@@ -183,6 +188,11 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
 - 推送注册：配对后上报 VoIP token、普通推送 token 和 `push_env`（按包里实际签名用的描述文件：开发描述文件 → `sandbox`，
   没有描述文件的 App Store / TestFlight 包和 Ad Hoc 包 → `production`）；配对成功后申请通知权限，被拒只影响短信、未接来电的提醒，
   不影响来电响铃。设置页"推送"一组看状态。
+- 通知服务扩展：新短信、未接来电的推送正文用配对时下发的 `push_key` 加密（AES-256-GCM，`docs/api.md` 5.4），
+  扩展解密后显示发件人（通讯录里有就用姓名，按号码单条查，沿用 app 的通讯录授权）和正文，验证码 / 取件码放在副标题；
+  同一个对端的通知分在一组；点开通知直接进那个会话（未接来电进通话详情）。解不开时保留"新短信""未接来电"占位文案。
+  密钥放在 app 和扩展共享的 Keychain 访问组里（只有 `push_key`，扩展读不到 bearer token），app 每次启动恢复会话时写一遍，
+  所以扩展上线前就配对的设备升级后不用重新配对。模拟器上 `simctl push` 不经过扩展（见 `mock-gateway/README.md`）。
 - 通知：图标角标跟着本地的未读短信 + 没看过的未接来电走，全读完时清掉通知中心里的旧通知；app 在前台且事件流连着时不弹新短信通知
   （app 内有横幅），事件流断着时照常弹。勿扰、专注模式下系统不显示的来电按未接处理（服务端记未接、照常发未接来电通知），不记成拒接。
 
@@ -190,7 +200,6 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
 
 - **真实 SIP 栈**：现在通话走 mock 的假信令（`SimulatedCallTransport`），没有声音。接 linphone 或 PJSIP 时实现 `CallTransport` 即可。
   在那之前，**录音只有本机麦克风一路，录不到对方的声音**；接上后换掉 `AudioCapturing` 的实现（混入对方声音），开关、存储、回放不用动。
-- **通知服务扩展与推送解密**：推送正文用配对时下发的密钥加密（见 `docs/api.md`），扩展负责解密、显示联系人姓名、突出验证码。
 - 真实网关服务端（照 `docs/api.md` 和 mock 的行为实现）。
 
 接口细节见 [docs/api.md](docs/api.md)。
