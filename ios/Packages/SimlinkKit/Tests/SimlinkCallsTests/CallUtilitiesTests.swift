@@ -4,6 +4,11 @@ import Testing
 
 @Suite("小工具")
 struct CallUtilitiesTests {
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试那台机器的语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     @Test("通话时长格式", arguments: [
         (0.0, "0:00"),
         (5.9, "0:05"),

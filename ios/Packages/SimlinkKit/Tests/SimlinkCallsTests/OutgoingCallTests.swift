@@ -5,6 +5,11 @@ import Testing
 @MainActor
 @Suite("去电")
 struct OutgoingCallTests {
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试那台机器的语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     @Test("正常流程：拨号 → 对方振铃 → 接通 → 本机挂断")
     func happyPath() async throws {
         let h = Harness()

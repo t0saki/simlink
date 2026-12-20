@@ -6,6 +6,11 @@ import Testing
 @MainActor
 @Suite("来电")
 struct IncomingCallTests {
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试那台机器的语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     @Test("正常流程：报告 → 注册 → ready → INVITE → 接听 → 接通 → 对方挂断 → 延时清空")
     func happyPath() async {
         let h = Harness()

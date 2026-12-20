@@ -1,0 +1,78 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "PUSH_MISSED_CALL_BODY" : {
+      "comment" : "未接来电推送的占位正文（docs/api.md 5.3 的 loc-key）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You missed a call."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未接来电"
+          }
+        }
+      }
+    },
+    "PUSH_MISSED_CALL_TITLE" : {
+      "comment" : "未接来电推送的占位标题（docs/api.md 5.3 的 title-loc-key）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed Call"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未接来电"
+          }
+        }
+      }
+    },
+    "PUSH_SMS_BODY" : {
+      "comment" : "新短信推送的占位正文（docs/api.md 5.2 的 loc-key）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You received a new text message."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新短信"
+          }
+        }
+      }
+    },
+    "PUSH_SMS_TITLE" : {
+      "comment" : "新短信推送的占位标题（docs/api.md 5.2 的 title-loc-key）。通知服务扩展解不开正文时用户看到的就是它",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Text Message"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新短信"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

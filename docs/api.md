@@ -55,7 +55,13 @@
 {"error": {"code": "modem_offline", "message": "模块不在线"}}
 ```
 
-`code` 是给程序看的稳定字符串，`message` 是给人看的中文说明（app 可能直接展示）。`error` 里可以带额外字段（如 409 `call_ended` 带 `call`）。
+`code` 是给程序看的稳定字符串，`message` 是服务端写的说明，**只供日志和兜底**。`error` 里可以带额外字段（如 409 `call_ended` 带 `call`）。
+
+app 的界面有多种语言（简体中文、英文），服务端不知道手机用的是哪种：
+
+- 下表里的 `code` app 都认识，由 app 按界面语言显示自己的文案，**不显示 `message`**（app 侧的对照表是 `GatewayError.message(forCode:)`）。
+- 只有不认识的 `code`，app 才回退显示 `message` 原文（服务端写什么语言就显示什么语言）。所以 `message` 要写成人能看懂的一句话，不能含号码、正文等隐私。
+- 新增 `code` 时，先在 app 里加上对应文案，否则用户看到的是 `message` 原文。
 
 | HTTP | code | 含义 | app 的处理 |
 |---|---|---|---|
@@ -448,7 +454,7 @@ apns-priority: 10
 ```json
 {
   "aps": {
-    "alert": {"title": "新短信", "body": "新短信"},
+    "alert": {"title-loc-key": "PUSH_SMS_TITLE", "loc-key": "PUSH_SMS_BODY"},
     "mutable-content": 1,
     "sound": "default",
     "badge": 3,
@@ -460,6 +466,16 @@ apns-priority: 10
 ```
 
 - `aps.alert` 里**只放占位文案**，真实的发件人和正文在 `enc` 里，由通知服务扩展解密后替换（同时把验证码提到显眼的位置、把号码换成联系人名）。扩展解密失败时用户看到的就是占位文案。
+- 占位文案不写死某种语言：只给 `title-loc-key` / `loc-key`（不带 `title` / `body`），由手机按系统语言（以及系统设置里给 app 单独选的语言）在 app 主 bundle 的 `Localizable` 里查；app 不支持的语言显示英文。键名固定如下，不带参数（不用 `loc-args`）：
+
+  | 键 | 用在 | 简体中文 | English |
+  |---|---|---|---|
+  | `PUSH_SMS_TITLE` | 5.2 `title-loc-key` | 新短信 | New Text Message |
+  | `PUSH_SMS_BODY` | 5.2 `loc-key` | 新短信 | You received a new text message. |
+  | `PUSH_MISSED_CALL_TITLE` | 5.3 `title-loc-key` | 未接来电 | Missed Call |
+  | `PUSH_MISSED_CALL_BODY` | 5.3 `loc-key` | 未接来电 | You missed a call. |
+
+  文案在 `ios/Simlink/Resources/Localizable.xcstrings`。改键名要和 app 同步发版：旧版 app 里查不到的键会原样显示出来。
 - `thread-id`：通知分组键，不能放明文号码。用 `HMAC-SHA256(push_key, peer)` 的前 16 个十六进制字符；扩展解密后按同一算法设置分组（未接来电也是），同一个对端的通知分在一组。
 - `badge`：未读短信数 + 未看过的未接来电数。推送只在来消息时设角标；用户在 app 里读掉之后由 **app** 按本地同样口径的计数改角标（全读完时顺带清掉通知中心里的旧通知），服务端不用为"已读"发推送。
 - 明文（加密前的 JSON）：
@@ -476,13 +492,16 @@ apns-priority: 10
 
 ```json
 {
-  "aps": {"alert": {"title": "未接来电", "body": "未接来电"}, "mutable-content": 1, "sound": "default", "badge": 4},
+  "aps": {
+    "alert": {"title-loc-key": "PUSH_MISSED_CALL_TITLE", "loc-key": "PUSH_MISSED_CALL_BODY"},
+    "mutable-content": 1, "sound": "default", "badge": 4
+  },
   "v": 1, "type": "call_missed", "call_id": "dc8ea890-9f25-46c2-bb8c-ee4b9e75f833",
   "enc": "<base64(nonce ‖ ciphertext ‖ tag)>"
 }
 ```
 
-明文：`{"title": "未接来电", "body": "+862158881234", "peer": "+862158881234", "id": "<call_id>", "ts": <start_ts>}`。
+明文：`{"title": "未接来电", "body": "+862158881234", "peer": "+862158881234", "id": "<call_id>", "ts": <start_ts>}`。明文里的 `title` 只是协议里的数据，扩展不用它（标题由 app 按界面语言给出）。
 
 ### 5.4 正文加密方案
 
@@ -515,6 +534,7 @@ enc      = yv66vvrO263eyviI8YHUT94WKjl8K3/kTiixBy8M4HO9dg4NbOUkU10J9Roa9STTRz3a1
 
 - 新短信：标题是联系人姓名（按号码单条查通讯录，沿用 app 的通讯录授权），查不到用格式化后的号码，字母发件人原样，隐藏号码显示"未知号码"；正文原样（`truncated` 时末尾加"…"）；识别出验证码 / 取件码时副标题是"验证码 482913"这样的写法。
 - 未接来电：标题"未接来电"，正文是联系人姓名或格式化后的号码。
+- 上面这些固定文案（"未知号码""验证码""取件码""未接来电"）跟着扩展进程的系统语言走，英文是 Unknown Number、Code、Pickup Code、Missed Call；号码的分组写法（`138 0013 8000`）是国内号码的书写习惯，不随语言变；正文、号码、联系人姓名是数据，不翻译。
 - `thread-id` 改成 app 按同一算法（`HMAC-SHA256(push_key, peer)` 前 16 位）算出的值，同一个对端的短信和未接来电分在一组；把明文里的 `peer` 写回通知的 userInfo，用户点开时直接打开那个会话（未接来电按 `call_id` 打开通话详情）。
 - 明文里的 `id` 必须和外层的 `id`（短信）/ `call_id`（未接来电）一致，否则当作解不开：没有 AAD 时密文不绑定是哪条推送，这样防止把别的推送的 `enc` 挪过来。
 - `v` 不是 1、`type` 不认识、缺 `enc`、解密失败、明文字段缺失时保留服务端的占位文案。

@@ -37,6 +37,9 @@ EMERGENCY = {"110", "119", "120", "122", "12110", "12395", "12119",
              "999", "995", "112", "911"}
 HOUR = 60 * MIN
 DAY = 24 * HOUR
+# 推送的占位文案只给 loc-key，由手机按自己的语言在 app 的 Localizable 里查（docs/api.md 5.2、5.3）
+SMS_ALERT = {"title-loc-key": "PUSH_SMS_TITLE", "loc-key": "PUSH_SMS_BODY"}
+MISSED_CALL_ALERT = {"title-loc-key": "PUSH_MISSED_CALL_TITLE", "loc-key": "PUSH_MISSED_CALL_BODY"}
 
 
 def now_ms():
@@ -672,7 +675,7 @@ class Store:
                 # alert 里只放占位文案，发件人和正文加密在 enc 里，不经 Apple 明文传（docs/api.md 5.2）。
                 self.push("alert", {
                     "aps": {
-                        "alert": {"title": "新短信", "body": "新短信"},
+                        "alert": dict(SMS_ALERT),
                         "mutable-content": 1,
                         "sound": "default",
                         "badge": self.badge(),
@@ -861,7 +864,7 @@ class Store:
             if c["result"] == "missed":
                 self.push("alert", {
                     "aps": {
-                        "alert": {"title": "未接来电", "body": "未接来电"},
+                        "alert": dict(MISSED_CALL_ALERT),
                         "mutable-content": 1,
                         "sound": "default",
                         "badge": self.badge(),

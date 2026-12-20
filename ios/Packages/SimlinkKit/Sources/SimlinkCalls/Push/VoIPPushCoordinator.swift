@@ -61,7 +61,7 @@ public final class VoIPPushCoordinator {
             guard case .ready(let manager) = context else {
                 // decide 只在 ready 时给出 handOff；这里只为让编译器满意，仍守住硬规则。
                 if preReport {
-                    reporter.reportAndEnd(callID: push.callID, peer: push.peer, reason: .failed("会话不可用"), completion: completion)
+                    reporter.reportAndEnd(callID: push.callID, peer: push.peer, reason: .failed(localized("会话不可用")), completion: completion)
                 } else {
                     completion()
                 }

@@ -53,9 +53,11 @@ public struct PushNotificationContent: Hashable, Sendable {
     /// 解密并排版。版本不认识、不是短信 / 未接来电、缺 `enc`、解密失败、明文字段缺失、
     /// 明文里的 ID 和外层对不上，都返回 nil：扩展保持服务端给的占位文案。
     ///
+    /// - Parameter language: 标题、副标题里固定文案的语言；扩展进程里默认跟随系统。
     /// - Parameter contactName: 按号码查联系人姓名；只对有号码的对端调用（字母发件人、隐藏号码不查）。
     public static func make(
-        userInfo: [AnyHashable: Any], key: SymmetricKey, contactName: (PeerID) -> String?
+        userInfo: [AnyHashable: Any], key: SymmetricKey, language: AppLanguage = .current,
+        contactName: (PeerID) -> String?
     ) -> PushNotificationContent? {
         guard VoIPCallPush.integer(userInfo["v"]) == supportedVersion,
               let enc = userInfo["enc"] as? String else { return nil }
@@ -71,30 +73,31 @@ public struct PushNotificationContent: Hashable, Sendable {
               let plain = try? JSONDecoder().decode(PushPlaintext.self, from: data) else { return nil }
         let innerID = kind == .missedCall ? VoIPCallPush.canonicalCallID(plain.id) : plain.id
         guard innerID == outerID else { return nil }
-        return make(kind: kind, plain: plain, key: key, contactName: contactName)
+        return make(kind: kind, plain: plain, key: key, language: language, contactName: contactName)
     }
 
     static func make(
-        kind: RemoteNotificationKind, plain: PushPlaintext, key: SymmetricKey, contactName: (PeerID) -> String?
+        kind: RemoteNotificationKind, plain: PushPlaintext, key: SymmetricKey, language: AppLanguage,
+        contactName: (PeerID) -> String?
     ) -> PushNotificationContent? {
         let peer = Peer(plain.peer)
         let name = peer.hasDialableNumber
             ? contactName(plain.peer)?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
             : nil
-        let who = name ?? peer.displayNumber
+        let who = name ?? peer.displayNumber(in: language)
         let thread = PushCipher.threadIdentifier(peer: plain.peer, key: key)
         switch kind {
         case .sms:
             let code = VerificationCode.detect(in: plain.body)
             return PushNotificationContent(
                 title: who,
-                subtitle: code.map(PushNotificationText.code) ?? "",
+                subtitle: code.map { PushNotificationText.code($0, in: language) } ?? "",
                 body: plain.truncated ? plain.body + PushNotificationText.truncationMark : plain.body,
                 threadIdentifier: thread,
                 userInfo: ["peer": plain.peer])
         case .missedCall:
             return PushNotificationContent(
-                title: PushNotificationText.missedCallTitle,
+                title: PushNotificationText.missedCallTitle(in: language),
                 subtitle: "",
                 body: who,
                 threadIdentifier: thread,
@@ -105,16 +108,21 @@ public struct PushNotificationContent: Hashable, Sendable {
     }
 }
 
-/// 通知里用户看得到的文案，集中在这里（之后统一做多语言）。
+/// 通知里用户看得到的文案，集中在这里。
 /// 号码的叫法（"未知号码"）沿用 `Peer.displayNumber`，验证码的叫法沿用 `VerificationCode.Kind.label`，与 app 内一致。
 public enum PushNotificationText {
-    public static let missedCallTitle = "未接来电"
+    public static var missedCallTitle: String { missedCallTitle(in: .current) }
+
+    public static func missedCallTitle(in language: AppLanguage) -> String {
+        localized("未接来电", in: language)
+    }
+
     /// 正文被服务端截断时接在末尾。
     public static let truncationMark = "…"
 
-    /// 副标题里突出验证码：`验证码 482913`、`取件码 3-2-1047`。
-    public static func code(_ code: VerificationCode) -> String {
-        "\(code.kind.label) \(code.code)"
+    /// 副标题里突出验证码：`验证码 482913`、`取件码 3-2-1047`（英文 `Code 482913`）。
+    public static func code(_ code: VerificationCode, in language: AppLanguage = .current) -> String {
+        "\(code.kind.label(in: language)) \(code.code)"
     }
 }
 

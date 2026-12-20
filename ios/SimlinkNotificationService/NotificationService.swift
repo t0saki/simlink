@@ -16,6 +16,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension {
     /// 取推送密钥、按号码查联系人。单元测试里换掉，不碰 Keychain 和通讯录。
     var loadKey: () -> SymmetricKey? = NotificationService.loadSharedKey
     var contactName: (PeerID) -> String? = ContactLookup.name
+    /// 标题、副标题里固定文案的语言，跟随系统。单元测试里固定，不受模拟器语言影响。
+    var language = AppLanguage.current
 
     // 系统可能在另一个线程上调 serviceExtensionTimeWillExpire，和 didReceive 抢着交结果，用锁保证只交一次。
     private let lock = NSLock()
@@ -38,7 +40,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension {
         guard let key = loadKey() else { return deliver() }
 
         // 先不查通讯录排一版：通讯录查询慢、到期被系统叫停时，至少交出解密后的号码和正文。
-        guard let decrypted = PushNotificationContent.make(userInfo: original.userInfo, key: key, contactName: { _ in nil })
+        guard let decrypted = PushNotificationContent.make(
+            userInfo: original.userInfo, key: key, language: language, contactName: { _ in nil })
         else {
             Self.log.error("推送解不开或字段不对，保留占位文案")
             return deliver()
@@ -46,7 +49,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension {
         let withoutName = Self.apply(decrypted, to: original)
         lock.withLock { bestContent = withoutName }
 
-        let named = PushNotificationContent.make(userInfo: original.userInfo, key: key, contactName: contactName)
+        let named = PushNotificationContent.make(
+            userInfo: original.userInfo, key: key, language: language, contactName: contactName)
         deliver(named.map { Self.apply($0, to: original) } ?? withoutName)
         Self.log.info("已解密：\(kind == .sms ? "短信" : "未接来电", privacy: .public)")
     }

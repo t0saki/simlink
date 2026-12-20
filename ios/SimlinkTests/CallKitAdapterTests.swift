@@ -121,6 +121,11 @@ struct CallKitAdapterTests {
     let uuid = Fixture.uuid
     let peer = Fixture.peer
 
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试的模拟器语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     // MARK: 来电
 
     @Test("来电：号码作为 handle 交给系统（系统按通讯录显示人名），系统接受后返回")

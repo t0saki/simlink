@@ -135,7 +135,7 @@ B=http://127.0.0.1:8800
 curl -s -X POST $B/admin/push-test | python3 -m json.tool
 # 3. 把 app 切到后台或锁屏，来一通电话：手机应响起系统来电界面
 curl -X POST $B/admin/call -d '{"from":"+8613800138000","ring_seconds":30}'
-# 4. 收一条短信：锁屏上应出现发件人和正文（通知服务扩展解密 enc；解不开时是"新短信"占位文案）
+# 4. 收一条短信：锁屏上应出现发件人和正文（通知服务扩展解密 enc；解不开时是占位文案，中文系统上是"新短信"）
 curl -X POST $B/admin/sms -d '{"from":"95588","body":"测试"}'
 ```
 
@@ -174,7 +174,7 @@ xcrun simctl push booted <bundle id> /tmp/push.json
 ```
 
 注意：在 Xcode 27.3 的模拟器上，`simctl push` 是当作本地通知直接加进通知中心的，**不经过通知服务扩展**，
-所以看到的是占位文案"新短信"。扩展的解密只能在真机上经 APNs 看到；它的逻辑由 app 的单元测试覆盖（`NotificationServiceTests`）。
+所以看到的是占位文案（负载里只有 `title-loc-key` / `loc-key`，系统按模拟器的语言在 app 里查，中文是"新短信"，英文是 "New Text Message"）。扩展的解密只能在真机上经 APNs 看到；它的逻辑由 app 的单元测试覆盖（`NotificationServiceTests`）。
 
 ## 测试
 

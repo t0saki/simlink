@@ -16,6 +16,11 @@ struct PushNotificationContentTests {
     static var key: SymmetricKey { PushCipher.key(fromBase64: sharedKey)! }
     static let callID = "dc8ea890-9f25-46c2-bb8c-ee4b9e75f833"
 
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试那台机器的语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     /// 系统交给扩展的 userInfo：JSON 经 Foundation 解码。
     func userInfo(_ json: String) throws -> [AnyHashable: Any] {
         try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [AnyHashable: Any])

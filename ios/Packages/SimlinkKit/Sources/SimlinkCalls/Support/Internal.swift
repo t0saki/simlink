@@ -35,18 +35,25 @@ func shortID(_ callID: String) -> String {
     String(callID.prefix(8))
 }
 
-/// 把底层错误转成可读描述。只用错误类别，不带服务端原文（可能含号码）。
-func readableDescription(of error: any Error) -> String {
+/// 把底层错误转成可读描述。只用错误类别和认识的错误码，不带服务端原文（可能含号码）。
+func readableDescription(of error: any Error, in language: AppLanguage = .current) -> String {
     if let gatewayError = error as? GatewayError {
         switch gatewayError {
-        case .unauthorized: return "网关拒绝访问，需要重新配对"
-        case .modemOffline: return "模块不在线"
-        case .busy: return "模块正忙"
-        case .transport: return "网络连接失败"
-        case .server(let status, _, _): return "网关返回错误（\(status)）"
-        case .decoding, .cursorExpired: return "网关响应异常"
+        case .unauthorized: return localized("网关拒绝访问，需要重新配对", in: language)
+        case .modemOffline: return localized("模块不在线", in: language)
+        case .busy: return localized("模块正忙", in: language)
+        case .transport: return localized("网络连接失败", in: language)
+        case .server(let status, let code, _):
+            return GatewayError.message(forCode: code, in: language)
+                ?? localized("网关返回错误（\(status)）", in: language)
+        case .decoding, .cursorExpired: return localized("网关响应异常", in: language)
         }
     }
-    if error is CancellationError { return "操作已取消" }
-    return "未知错误"
+    if error is CancellationError { return localized("操作已取消", in: language) }
+    return localized("未知错误", in: language)
+}
+
+/// SimlinkCalls 自己的文案（`Resources/Localizable.xcstrings`）。
+func localized(_ key: String.LocalizationValue, in language: AppLanguage = .current) -> String {
+    language.string(key, bundle: .module)
 }

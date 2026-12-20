@@ -66,6 +66,30 @@ public enum GatewayError: Error, Hashable, Sendable {
         case .unauthorized, .cursorExpired, .decoding: false
         }
     }
+
+    /// app 认识的错误码（docs/api.md 1.4）对应的说明，按界面语言给出。不认识的返回 nil：
+    /// 这时才回退显示服务端的 `message`（它只供日志和兜底，语言由服务端决定）。
+    ///
+    /// `local_storage` 不是服务端的码，是同步引擎在本地库出错时自己用的。
+    public static func message(forCode code: String, in language: AppLanguage = .current) -> String? {
+        switch code {
+        case "bad_request", "bad_json": localized("请求无效", in: language)
+        case "bad_code": localized("配对码无效或已过期", in: language)
+        case "too_long": localized("短信太长", in: language)
+        case "unauthorized": localized("设备授权已失效，需要重新配对", in: language)
+        case "emergency_blocked": localized("网关不允许拨打紧急号码", in: language)
+        case "not_found": localized("要找的内容已不存在", in: language)
+        case "busy": localized("模块正在通话中", in: language)
+        case "call_ended": localized("通话已结束", in: language)
+        case "conflict": localized("和网关上的状态冲突", in: language)
+        case "cursor_expired": localized("同步记录已失效", in: language)
+        case "rate_limited": localized("请求太频繁，请稍后重试", in: language)
+        case "internal": localized("网关内部出错", in: language)
+        case "modem_offline": localized("模块不在线", in: language)
+        case "local_storage": localized("本地数据库出错", in: language)
+        default: nil
+        }
+    }
 }
 
 // MARK: - 事件流

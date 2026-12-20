@@ -24,17 +24,21 @@ public enum CallEndReason: Hashable, Sendable {
     case failed(String)
 
     /// 默认的界面文案。
-    public var displayText: String {
+    public var displayText: String { displayText(in: .current) }
+
+    /// `.failed` 带的原因是出错那一刻按当时的语言生成的，这里只决定外面那层"呼叫失败"的语言。
+    public func displayText(in language: AppLanguage) -> String {
         switch self {
-        case .localHangUp: "通话结束"
-        case .cancelled: "已取消"
-        case .remoteHangUp: "对方已挂断"
-        case .declined: "已拒接"
-        case .missed: "未接来电"
-        case .remoteBusy: "对方忙"
-        case .noAnswer: "无人接听"
-        case .answeredElsewhere: "已在别处处理"
-        case .failed(let detail): detail.isEmpty ? "呼叫失败" : "呼叫失败：\(detail)"
+        case .localHangUp: localized("通话结束", in: language)
+        case .cancelled: localized("已取消", in: language)
+        case .remoteHangUp: localized("对方已挂断", in: language)
+        case .declined: localized("已拒接", in: language)
+        case .missed: localized("未接来电", in: language)
+        case .remoteBusy: localized("对方忙", in: language)
+        case .noAnswer: localized("无人接听", in: language)
+        case .answeredElsewhere: localized("已在别处处理", in: language)
+        case .failed(let detail):
+            detail.isEmpty ? localized("呼叫失败", in: language) : localized("呼叫失败：\(detail)", in: language)
         }
     }
 
@@ -72,14 +76,16 @@ public enum CallPhase: Hashable, Sendable {
     }
 
     /// 默认的界面文案。
-    public var displayText: String {
+    public var displayText: String { displayText(in: .current) }
+
+    public func displayText(in language: AppLanguage) -> String {
         switch self {
-        case .incomingRinging: "来电"
-        case .connecting: "正在接通…"
-        case .dialing: "正在呼叫…"
-        case .remoteRinging: "对方振铃中"
-        case .active: "通话中"
-        case .ended(let reason): reason.displayText
+        case .incomingRinging: localized("来电", in: language)
+        case .connecting: localized("正在接通…", in: language)
+        case .dialing: localized("正在呼叫…", in: language)
+        case .remoteRinging: localized("对方振铃中", in: language)
+        case .active: localized("通话中", in: language)
+        case .ended(let reason): reason.displayText(in: language)
         }
     }
 }

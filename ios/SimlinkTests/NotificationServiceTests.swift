@@ -30,14 +30,16 @@ struct NotificationServiceTests {
         ["aps": ["mutable-content": 1], "v": 1, "type": "sms", "id": "m_27ad30b935f857ee", "enc": Self.smsEnc]
     }
 
+    /// 语言默认固定成简体中文（断言按中文原文写），不受跑测试的模拟器语言影响。
     func run(
-        _ request: UNNotificationRequest, key: SymmetricKey? = Self.key,
+        _ request: UNNotificationRequest, key: SymmetricKey? = Self.key, language: AppLanguage = .simplifiedChinese,
         contactName: @escaping (PeerID) -> String? = { _ in nil },
         configure: (NotificationService) -> Void = { _ in }
     ) -> [UNNotificationContent] {
         let service = NotificationService()
         service.loadKey = { key }
         service.contactName = contactName
+        service.language = language
         configure(service)
         var delivered: [UNNotificationContent] = []
         service.didReceive(request) { delivered.append($0) }
@@ -84,6 +86,26 @@ struct NotificationServiceTests {
         #expect(NotificationDestination(userInfo: c.userInfo) == .call(id: callID))
     }
 
+    @Test("英文：副标题里验证码的叫法、未接来电的标题、隐藏号码跟着语言走，正文和号码分组不变")
+    func decryptsInEnglish() throws {
+        let sms = try #require(run(request(smsUserInfo), language: .english).first)
+        #expect(sms.title == "95588")
+        #expect(sms.subtitle == "Code 482913")
+        #expect(sms.body == "【工商银行】验证码 482913，5分钟内有效。")
+
+        for (peer, body) in [("+862158881234", "021 5888 1234"), ("", "Unknown Number")] {
+            let callID = "dc8ea890-9f25-46c2-bb8c-ee4b9e75f833"
+            let plain = #"{"title": "", "body": "", "peer": "\#(peer)", "id": "\#(callID)", "ts": 1}"#
+            let sealed = try AES.GCM.seal(Data(plain.utf8), using: Self.key)
+            let info: [AnyHashable: Any] = [
+                "v": 1, "type": "call_missed", "call_id": callID, "enc": try #require(sealed.combined).base64EncodedString(),
+            ]
+            let c = try #require(run(request(info), language: .english).first)
+            #expect(c.title == "Missed Call")
+            #expect(c.body == body)
+        }
+    }
+
     @Test("没有密钥、解不开、不是短信或未接来电：原样交出占位文案，只交一次")
     func fallsBackToPlaceholder() throws {
         var tampered = smsUserInfo
@@ -114,6 +136,30 @@ struct NotificationServiceTests {
         #expect(delivered.count == 1)
         #expect(delivered.first?.title == "95588")
         #expect(delivered.first?.subtitle == "验证码 482913")
+    }
+}
+
+/// 推送 `aps.alert` 里的 `title-loc-key` / `loc-key`（docs/api.md 5.2、5.3）由系统在 app 主 bundle 的 Localizable 里查。
+@Suite("推送占位文案的 loc-key")
+struct PushLocKeyTests {
+    @Test("主 bundle 里中英文都有，键名和服务端发的一致", arguments: [
+        ("PUSH_SMS_TITLE", "新短信", "New Text Message"),
+        ("PUSH_SMS_BODY", "新短信", "You received a new text message."),
+        ("PUSH_MISSED_CALL_TITLE", "未接来电", "Missed Call"),
+        ("PUSH_MISSED_CALL_BODY", "未接来电", "You missed a call."),
+    ])
+    func keysInMainBundle(key: String, chinese: String, english: String) throws {
+        for (language, expected) in [("zh-Hans", chinese), ("en", english)] {
+            let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"), "\(language)")
+            let bundle = try #require(Bundle(path: path))
+            #expect(bundle.localizedString(forKey: key, value: nil, table: nil) == expected, "\(language)")
+        }
+    }
+
+    @Test("不支持的语言由系统按开发区域回退：主 bundle 的开发区域是英文")
+    func developmentRegionIsEnglish() {
+        #expect(Bundle.main.developmentLocalization == "en")
+        #expect(Set(Bundle.main.localizations).isSuperset(of: ["zh-Hans", "en"]))
     }
 }
 

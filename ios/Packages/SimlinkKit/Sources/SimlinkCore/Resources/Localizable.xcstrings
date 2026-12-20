@@ -1,0 +1,222 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "取件码" : {
+      "comment" : "取件码的叫法，用法同\"验证码\"",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pickup Code"
+          }
+        }
+      }
+    },
+    "同步记录已失效" : {
+      "comment" : "错误码 cursor_expired",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync history has expired"
+          }
+        }
+      }
+    },
+    "和网关上的状态冲突" : {
+      "comment" : "错误码 conflict",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This conflicts with the gateway's current state"
+          }
+        }
+      }
+    },
+    "未接来电" : {
+      "comment" : "未接来电通知的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed Call"
+          }
+        }
+      }
+    },
+    "未知号码" : {
+      "comment" : "隐藏号码的显示名",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown Number"
+          }
+        }
+      }
+    },
+    "本地数据库出错" : {
+      "comment" : "app 自己的错误码 local_storage",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local database error"
+          }
+        }
+      }
+    },
+    "模块不在线" : {
+      "comment" : "错误码 modem_offline",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modem offline"
+          }
+        }
+      }
+    },
+    "模块正在通话中" : {
+      "comment" : "错误码 busy",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem is on another call"
+          }
+        }
+      }
+    },
+    "短信太长" : {
+      "comment" : "错误码 too_long",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text message is too long"
+          }
+        }
+      }
+    },
+    "网关不允许拨打紧急号码" : {
+      "comment" : "错误码 emergency_blocked",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The gateway doesn't allow emergency calls"
+          }
+        }
+      }
+    },
+    "网关内部出错" : {
+      "comment" : "错误码 internal",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internal gateway error"
+          }
+        }
+      }
+    },
+    "要找的内容已不存在" : {
+      "comment" : "错误码 not_found",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The item no longer exists"
+          }
+        }
+      }
+    },
+    "设备授权已失效，需要重新配对" : {
+      "comment" : "错误码 unauthorized",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device is no longer authorized; pair it again"
+          }
+        }
+      }
+    },
+    "请求太频繁，请稍后重试" : {
+      "comment" : "错误码 rate_limited",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests; try again later"
+          }
+        }
+      }
+    },
+    "请求无效" : {
+      "comment" : "错误码 bad_request / bad_json",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid request"
+          }
+        }
+      }
+    },
+    "通话已结束" : {
+      "comment" : "错误码 call_ended",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The call has already ended"
+          }
+        }
+      }
+    },
+    "配对码无效或已过期" : {
+      "comment" : "错误码 bad_code",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The pairing code is invalid or has expired"
+          }
+        }
+      }
+    },
+    "验证码" : {
+      "comment" : "验证码的叫法，用在副标题\"验证码 482913\"和\"复制验证码\"里",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

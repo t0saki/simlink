@@ -81,8 +81,10 @@ targets:
         # 和通知服务扩展共享的 Keychain 访问组，构建时展开 Team ID 前缀（源码和入库配置里不写 Team ID）。
         SimlinkSharedKeychainGroup: $(AppIdentifierPrefix)$(SIMLINK_BUNDLE_ID).shared
         CFBundleDisplayName: Simlink
-        CFBundleDevelopmentRegion: zh-Hans
-        CFBundleLocalizations: [zh-Hans]
+        # 文案的源语言是简体中文（String Catalog 的 sourceLanguage），但开发区域写 en：
+        # 系统语言一个都不支持时，系统按开发区域挑语言，要回退英文而不是中文（推送的 loc-key 也按这个解析）。
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [zh-Hans, en]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleURLTypes:
@@ -142,7 +144,9 @@ targets:
       path: Config/SimlinkNotificationService-Info.plist
       properties:
         CFBundleDisplayName: Simlink
-        CFBundleDevelopmentRegion: zh-Hans
+        # 同 app：不支持的语言回退英文。
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [zh-Hans, en]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

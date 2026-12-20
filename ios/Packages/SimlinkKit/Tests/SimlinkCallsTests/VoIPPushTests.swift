@@ -174,6 +174,12 @@ final class PushHarness {
 @Suite("VoIP 推送决策")
 struct VoIPPushTriageTests {
     let id = PushHarness.callID
+
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试那台机器的语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     var push: VoIPCallPush { VoIPCallPush(callID: id, peer: "+8613800138000", startTimestamp: 1) }
 
     func decide(
@@ -245,6 +251,11 @@ struct VoIPPushTriageTests {
 @Suite("VoIP 推送处理")
 struct VoIPPushCoordinatorTests {
     let id = PushHarness.callID
+
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试那台机器的语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
 
     @Test("已配对、mustReport 为真：回调里同步预报告，CallManager 认领后开始振铃")
     func pairedMustReport() async {

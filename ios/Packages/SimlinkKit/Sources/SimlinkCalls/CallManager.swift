@@ -197,7 +197,7 @@ public final class CallManager {
         do {
             try await systemUI.reportOutgoingStarted(callID: callID, peer: number)
         } catch {
-            finish(s, .failed("系统拒绝了这通电话"))
+            finish(s, .failed(localized("系统拒绝了这通电话")))
             return
         }
         guard isLive(s) else { return }
@@ -205,7 +205,7 @@ public final class CallManager {
         switch await attempt(s, retryIf: { _ in true }, { try await self.transport.register() }) {
         case nil: return
         case .failure(let error)?:
-            finish(s, .failed("无法连接语音服务（\(readableDescription(of: error))）"))
+            finish(s, .failed(localized("无法连接语音服务（\(readableDescription(of: error))）")))
             return
         case .success?: break
         }
@@ -382,7 +382,7 @@ public final class CallManager {
         switch await attempt(s, retryIf: { _ in true }, { try await self.transport.register() }) {
         case nil: return
         case .failure(let error)?:
-            finish(s, .failed("无法连接语音服务（\(readableDescription(of: error))）"))
+            finish(s, .failed(localized("无法连接语音服务（\(readableDescription(of: error))）")))
             return
         case .success?: break
         }
@@ -399,7 +399,7 @@ public final class CallManager {
                 CallsLog.manager.info("ready 时来电已不存在 \(shortID(callID), privacy: .public)")
                 finish(s, endReason(serverResult: nil, for: s.session))
             } else {
-                finish(s, .failed("无法接通来电（\(readableDescription(of: error))）"))
+                finish(s, .failed(localized("无法接通来电（\(readableDescription(of: error))）")))
             }
         case .success(.ended(let result))?:
             finish(s, endReason(serverResult: result, for: s.session))
@@ -417,7 +417,7 @@ public final class CallManager {
             let remaining = configuration.inviteTimeout - waited
             if remaining <= .zero {
                 CallsLog.manager.error("等 INVITE 超时 \(shortID(callID), privacy: .public)")
-                finish(s, .failed("来电没有接通"))
+                finish(s, .failed(localized("来电没有接通")))
                 return
             }
             let step = min(configuration.invitePollInterval, remaining)
@@ -709,7 +709,7 @@ public final class CallManager {
                     return
                 }
                 CallsLog.manager.error("接听失败 \(shortID(callID), privacy: .public)")
-                self.finish(s, .failed("接听失败（\(readableDescription(of: error))）"))
+                self.finish(s, .failed(localized("接听失败（\(readableDescription(of: error))）")))
                 // 超时时服务端可能已经接通，对方会听到一路静音；收掉它。
                 await self.endTransport(callID, .normal)
                 await self.hangUpOnServer(callID)
@@ -726,7 +726,7 @@ public final class CallManager {
         let callID = s.session.id
         CallsLog.manager.error("系统接听超时 \(shortID(callID), privacy: .public)")
         let hadTransport = s.inviteReceived
-        finish(s, .failed("接听超时"))
+        finish(s, .failed(localized("接听超时")))
         Task {
             // 先让服务端按未接（或已接通）收尾，再收本地 SIP：反过来的话本地挂断会被记成拒接。
             await self.hangUpOnServer(callID)
@@ -960,20 +960,20 @@ public final class CallManager {
 
     private func endReason(serverResult result: CallRecord.Result?, for session: CallSession) -> CallEndReason {
         if session.connectedAt != nil {
-            return result == .failed ? .failed("通话中断") : .remoteHangUp
+            return result == .failed ? .failed(localized("通话中断")) : .remoteHangUp
         }
         switch session.direction {
         case .incoming:
             switch result {
             case .answered?, .rejected?: return .answeredElsewhere
-            case .failed?: return .failed("网关报告来电失败")
+            case .failed?: return .failed(localized("网关报告来电失败"))
             case .missed?, .cancelled?, .busy?, nil: return .missed
             }
         case .outgoing:
             switch result {
             case .busy?: return .remoteBusy
             case .cancelled?: return .cancelled
-            case .failed?: return .failed("网关报告呼叫失败")
+            case .failed?: return .failed(localized("网关报告呼叫失败"))
             case .answered?: return .remoteHangUp
             case .missed?, .rejected?, nil: return .noAnswer
             }

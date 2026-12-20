@@ -192,7 +192,7 @@ public actor SyncEngine {
                 outcome = .failed(error)
             } else {
                 Log.sync.error("sync failed locally: \(String(describing: error), privacy: .public)")
-                outcome = .failed(.server(status: 0, code: "local_storage", message: "本地数据库出错"))
+                outcome = .failed(.server(status: 0, code: "local_storage", message: localized("本地数据库出错")))
             }
         }
         // 已被 stop() 作废的一轮不再改状态。

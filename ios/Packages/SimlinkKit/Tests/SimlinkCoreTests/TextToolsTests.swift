@@ -90,6 +90,11 @@ struct SMSSegmentsTests {
 
 @Suite("Peer")
 struct PeerTests {
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试那台机器的语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     struct Case: CustomTestStringConvertible, Sendable {
         var id: String
         var kind: Peer.Kind

@@ -14,6 +14,11 @@ private func incoming(_ id: String, peer: PeerID = "95588", at date: Date, body:
 struct IncomingBannerTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试的模拟器语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     @Test func freshnessIsMeasuredFromNowAndForegroundStart() {
         let activeSince = now.addingTimeInterval(-600)
         // 刚到的。

@@ -229,7 +229,7 @@ class ApnsTests(unittest.TestCase):
         s = self.store(self.apns(), devices=2, apns_token=APNS_TOKEN, bundle_id=TOPIC)
         s.devices["bearer-1"]["info"]["apns_token"] = "cd" * 31 + "ee"  # 假 APNs 回 410
         with contextlib.redirect_stdout(io.StringIO()):
-            entry, threads = s.push("alert", {"aps": {"alert": {"title": "新短信", "body": "新短信"}},
+            entry, threads = s.push("alert", {"aps": {"alert": dict(mg.SMS_ALERT)},
                                               "v": 1, "type": "sms", "id": "m_1"}, peer="95588")
             self.wait(threads)
         self.assertEqual(len(FakeAPNs.received), 2)
@@ -445,7 +445,7 @@ class PushCryptoTests(unittest.TestCase):
             self.assertNotIn(secret, out.getvalue())
         for dev in s.devices.values():
             p = s.push_payloads[entry["id"]][dev["device_id"]]
-            self.assertEqual(p["aps"]["alert"], {"title": "新短信", "body": "新短信"})
+            self.assertEqual(p["aps"]["alert"], {"title-loc-key": "PUSH_SMS_TITLE", "loc-key": "PUSH_SMS_BODY"})
             self.assertEqual(p["aps"]["mutable-content"], 1)
             key = base64.b64decode(dev["push_key"])
             self.assertEqual(p["aps"]["thread-id"], hmac.new(key, b"95588", hashlib.sha256).hexdigest()[:16])
@@ -463,6 +463,7 @@ class PushCryptoTests(unittest.TestCase):
         self.assertEqual(entry["payload"]["type"], "call_missed")
         p = s.push_payloads[entry["id"]]["d_0"]
         self.assertNotIn("thread-id", p["aps"])  # 5.3 没有 thread-id
+        self.assertEqual(p["aps"]["alert"], {"title-loc-key": "PUSH_MISSED_CALL_TITLE", "loc-key": "PUSH_MISSED_CALL_BODY"})
         self.assertEqual(mg.decrypt_push(s.devices["bearer-0"]["push_key"], p["enc"]),
                          {"title": "未接来电", "body": "+862158881234", "peer": "+862158881234", "id": c["id"],
                           "ts": c["start_ts"]})

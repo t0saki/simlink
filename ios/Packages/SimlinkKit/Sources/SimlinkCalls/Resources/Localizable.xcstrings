@@ -1,0 +1,438 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "会话不可用" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session unavailable"
+          }
+        }
+      }
+    },
+    "呼叫失败" : {
+      "comment" : "通话结束原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call Failed"
+          }
+        }
+      }
+    },
+    "呼叫失败：%@" : {
+      "comment" : "通话结束原因，参数是失败原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call Failed: %@"
+          }
+        }
+      }
+    },
+    "对方已挂断" : {
+      "comment" : "通话结束原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Party Hung Up"
+          }
+        }
+      }
+    },
+    "对方忙" : {
+      "comment" : "通话结束原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busy"
+          }
+        }
+      }
+    },
+    "对方振铃中" : {
+      "comment" : "通话阶段：去电对方振铃中",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ringing"
+          }
+        }
+      }
+    },
+    "对端返回失败" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other side reported a failure"
+          }
+        }
+      }
+    },
+    "已取消" : {
+      "comment" : "通话结束原因：去电在接通前被本机取消",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canceled"
+          }
+        }
+      }
+    },
+    "已在别处处理" : {
+      "comment" : "通话结束原因：来电已在别的设备上接听或拒接",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handled Elsewhere"
+          }
+        }
+      }
+    },
+    "已拒接" : {
+      "comment" : "通话结束原因：本机拒接来电",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined"
+          }
+        }
+      }
+    },
+    "接听失败（%@）" : {
+      "comment" : "呼叫失败的原因，参数是更具体的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't accept the call (%@)"
+          }
+        }
+      }
+    },
+    "接听超时" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accepting the call timed out"
+          }
+        }
+      }
+    },
+    "操作已取消" : {
+      "comment" : "呼叫失败的具体原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Operation canceled"
+          }
+        }
+      }
+    },
+    "无人接听" : {
+      "comment" : "通话结束原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Answer"
+          }
+        }
+      }
+    },
+    "无法接通来电（%@）" : {
+      "comment" : "呼叫失败的原因，参数是更具体的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't connect the incoming call (%@)"
+          }
+        }
+      }
+    },
+    "无法连接语音服务（%@）" : {
+      "comment" : "呼叫失败的原因，参数是更具体的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't connect to the voice service (%@)"
+          }
+        }
+      }
+    },
+    "未接来电" : {
+      "comment" : "通话结束原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed Call"
+          }
+        }
+      }
+    },
+    "未知错误" : {
+      "comment" : "呼叫失败的具体原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown error"
+          }
+        }
+      }
+    },
+    "未配对" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not paired"
+          }
+        }
+      }
+    },
+    "来电" : {
+      "comment" : "通话阶段：来电振铃中",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming"
+          }
+        }
+      }
+    },
+    "来电推送无法识别" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrecognized incoming call notification"
+          }
+        }
+      }
+    },
+    "来电没有接通" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The incoming call didn't connect"
+          }
+        }
+      }
+    },
+    "模块不在线" : {
+      "comment" : "呼叫失败的具体原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modem offline"
+          }
+        }
+      }
+    },
+    "模块正忙" : {
+      "comment" : "呼叫失败的具体原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modem busy"
+          }
+        }
+      }
+    },
+    "正在呼叫…" : {
+      "comment" : "通话阶段：去电已发出",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calling…"
+          }
+        }
+      }
+    },
+    "正在接通…" : {
+      "comment" : "通话阶段：已接听，正在接通",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting…"
+          }
+        }
+      }
+    },
+    "系统拒绝了这通电话" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The system rejected the call"
+          }
+        }
+      }
+    },
+    "网关响应异常" : {
+      "comment" : "呼叫失败的具体原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unexpected response from the gateway"
+          }
+        }
+      }
+    },
+    "网关报告呼叫失败" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The gateway reported a failure"
+          }
+        }
+      }
+    },
+    "网关报告来电失败" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The gateway reported a failure on the incoming call"
+          }
+        }
+      }
+    },
+    "网关拒绝访问，需要重新配对" : {
+      "comment" : "呼叫失败的具体原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The gateway denied access; pair again"
+          }
+        }
+      }
+    },
+    "网关返回错误（%lld）" : {
+      "comment" : "呼叫失败的具体原因，参数是 HTTP 状态码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gateway error (%lld)"
+          }
+        }
+      }
+    },
+    "网络连接失败" : {
+      "comment" : "呼叫失败的具体原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network connection failed"
+          }
+        }
+      }
+    },
+    "通话中" : {
+      "comment" : "通话阶段",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Call"
+          }
+        }
+      }
+    },
+    "通话中断" : {
+      "comment" : "呼叫失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The call dropped"
+          }
+        }
+      }
+    },
+    "通话结束" : {
+      "comment" : "通话结束原因：本机挂断",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call Ended"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

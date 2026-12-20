@@ -11,6 +11,8 @@ struct MessageServiceTests {
 
     init() throws {
         db = try AppDatabase.inMemory()
+        // 断言按中文原文写：固定成简体中文，不受跑测试那台机器的语言影响。
+        AppLanguage.pin(.simplifiedChinese)
     }
 
     func makeService(defaultMaxChars: Int = 1000) -> MessageService {

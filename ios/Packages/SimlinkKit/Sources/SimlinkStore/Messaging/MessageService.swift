@@ -188,18 +188,21 @@ public actor MessageService {
         }
     }
 
-    /// 发送失败时写进 `Message.error` 的可读原因。
-    public static func failureReason(for error: any Error) -> String {
-        guard let error = error as? GatewayError else { return "发送失败，请稍后重试" }
+    /// 发送失败时写进 `Message.error` 的可读原因。按失败那一刻的界面语言生成，存进本地库后不再随语言变。
+    ///
+    /// 认识的错误码用 app 自己的说法；不认识的才用服务端的 `message`（docs/api.md 1.4）。
+    public static func failureReason(for error: any Error, in language: AppLanguage = .current) -> String {
+        guard let error = error as? GatewayError else { return localized("发送失败，请稍后重试", in: language) }
         switch error {
-        case .modemOffline: return "家里的模块不在线"
-        case .transport: return "网络不通，连不上网关"
-        case .busy: return "模块正忙，请稍后重试"
-        case .unauthorized: return "设备授权已失效，需要重新配对"
-        case .server(_, _, let message) where !message.isEmpty: return message
-        case .server(let status, _, _): return "网关出错（\(status)）"
-        case .decoding: return "网关的响应无法识别"
-        case .cursorExpired: return "发送失败，请稍后重试"
+        case .modemOffline: return localized("家里的模块不在线", in: language)
+        case .transport: return localized("网络不通，连不上网关", in: language)
+        case .busy: return localized("模块正忙，请稍后重试", in: language)
+        case .unauthorized: return localized("设备授权已失效，需要重新配对", in: language)
+        case .server(let status, let code, let message):
+            if let known = GatewayError.message(forCode: code, in: language) { return known }
+            return message.isEmpty ? localized("网关出错（\(status)）", in: language) : message
+        case .decoding: return localized("网关的响应无法识别", in: language)
+        case .cursorExpired: return localized("发送失败，请稍后重试", in: language)
         }
     }
 

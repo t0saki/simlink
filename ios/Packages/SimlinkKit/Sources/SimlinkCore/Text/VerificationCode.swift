@@ -14,10 +14,12 @@ public struct VerificationCode: Hashable, Sendable {
         case pickup
 
         /// 界面和通知里的叫法："验证码" / "取件码"。app 内横幅、列表和通知服务扩展共用这一处。
-        public var label: String {
+        public var label: String { label(in: .current) }
+
+        public func label(in language: AppLanguage) -> String {
             switch self {
-            case .verification: "验证码"
-            case .pickup: "取件码"
+            case .verification: localized("验证码", in: language)
+            case .pickup: localized("取件码", in: language)
             }
         }
     }

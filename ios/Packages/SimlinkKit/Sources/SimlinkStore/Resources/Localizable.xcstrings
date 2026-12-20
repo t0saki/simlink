@@ -1,0 +1,102 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "发送失败，请稍后重试" : {
+      "comment" : "短信发送失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send; try again later"
+          }
+        }
+      }
+    },
+    "家里的模块不在线" : {
+      "comment" : "短信发送失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem at home is offline"
+          }
+        }
+      }
+    },
+    "本地数据库出错" : {
+      "comment" : "同步失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local database error"
+          }
+        }
+      }
+    },
+    "模块正忙，请稍后重试" : {
+      "comment" : "短信发送失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem is busy; try again later"
+          }
+        }
+      }
+    },
+    "网关出错（%lld）" : {
+      "comment" : "短信发送失败的原因，参数是 HTTP 状态码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gateway error (%lld)"
+          }
+        }
+      }
+    },
+    "网关的响应无法识别" : {
+      "comment" : "短信发送失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrecognized response from the gateway"
+          }
+        }
+      }
+    },
+    "网络不通，连不上网关" : {
+      "comment" : "短信发送失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't reach the gateway; check your network"
+          }
+        }
+      }
+    },
+    "设备授权已失效，需要重新配对" : {
+      "comment" : "短信发送失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device is no longer authorized; pair it again"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

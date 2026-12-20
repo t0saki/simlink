@@ -43,7 +43,7 @@ public enum VoIPPushTriage {
         case .malformed(let callID):
             guard mustReport else { return .ignore }
             if let callID, systemHasCall(callID) { return .alreadyReported }
-            return .reportAndEnd(callID: callID, peer: nil, reason: .failed("来电推送无法识别"))
+            return .reportAndEnd(callID: callID, peer: nil, reason: .failed(localized("来电推送无法识别")))
 
         case .call(let push):
             if systemHasCall(push.callID) { return .alreadyReported }
@@ -51,7 +51,7 @@ public enum VoIPPushTriage {
             case .ready:
                 return .handOff(push, preReport: mustReport)
             case .notPaired:
-                return mustReport ? .reportAndEnd(callID: push.callID, peer: nil, reason: .failed("未配对")) : .ignore
+                return mustReport ? .reportAndEnd(callID: push.callID, peer: nil, reason: .failed(localized("未配对"))) : .ignore
             case .unavailable:
                 // 真来电，只是接不了：按未接报告，用户至少能在"最近通话"里看到是谁打来的。
                 return mustReport ? .reportAndEnd(callID: push.callID, peer: push.peer, reason: .missed) : .ignore

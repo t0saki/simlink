@@ -66,10 +66,13 @@ public struct Peer: Hashable, Sendable {
     }
 
     /// 界面上显示的号码：手机号 3-4-4，固话"区号 + 号码"分组，常见国际号码按国家码分组，其余原样。
-    public var displayNumber: String {
+    /// 分组是国内号码的书写习惯，不随界面语言变；只有隐藏号码的叫法跟语言走。
+    public var displayNumber: String { displayNumber(in: .current) }
+
+    public func displayNumber(in language: AppLanguage) -> String {
         switch kind {
         case .hidden:
-            return "未知号码"
+            return localized("未知号码", in: language)
         case .alphanumeric, .shortCode, .smsChannel:
             return id
         case .mobile:

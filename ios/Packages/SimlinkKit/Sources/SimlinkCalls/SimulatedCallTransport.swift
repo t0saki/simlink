@@ -126,7 +126,7 @@ public final class SimulatedCallTransport: CallTransport {
         case .missed: .noAnswer
         case .rejected: .declined
         case .busy: .busy
-        case .failed: .failed("对端返回失败")
+        case .failed: .failed(localized("对端返回失败"))
         }
     }
 }

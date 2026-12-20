@@ -6,6 +6,11 @@ import Testing
 @MainActor
 @Suite("对账与收尾")
 struct ReconcileTests {
+    init() {
+        // 断言按中文原文写：固定成简体中文，不受跑测试那台机器的语言影响。
+        AppLanguage.pin(.simplifiedChinese)
+    }
+
     private func record(
         _ id: String, _ direction: CallRecord.Direction, startMs: Int64,
         answered: Bool = false, result: CallRecord.Result? = nil
