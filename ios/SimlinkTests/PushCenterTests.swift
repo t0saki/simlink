@@ -135,6 +135,60 @@ struct PushCenterTests {
             apnsToken: "0cd0", voipToken: "ab01ff", pushEnvironment: .sandbox, bundleID: "app.simlink")])
     }
 
+    @Test("回到前台：刚报过不重报；隔久了把两个 token 都重报一遍")
+    func refreshOnForeground() async {
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let center = PushCenter(
+            environment: .sandbox, bundleID: "app.simlink", isSupported: true,
+            refreshInterval: 600, now: { clock })
+        let recorder = ReportRecorder()
+        center.updateVoIPToken(voip)
+        center.updateAPNsToken(apns)
+        center.attach { try await recorder.report($0) }
+        await until { center.voipRegistration == .registered }
+        #expect(recorder.infos.count == 1)
+
+        clock += 599
+        center.retryIfNeeded()
+        await settle()
+        #expect(recorder.infos.count == 1)
+
+        clock += 1
+        center.retryIfNeeded()
+        await until { recorder.infos.count == 2 }
+        #expect(recorder.infos[1] == DeviceInfo(
+            apnsToken: "0cd0", voipToken: "ab01ff", pushEnvironment: .sandbox, bundleID: "app.simlink"))
+
+        // 刚重报过，间隔重新计。
+        await settle()
+        center.retryIfNeeded()
+        await settle()
+        #expect(recorder.infos.count == 2)
+    }
+
+    @Test("重报失败：状态仍是已注册（网关多半还留着），下次回前台再试")
+    func refreshFailureKeepsRegistered() async {
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let center = PushCenter(
+            environment: .sandbox, bundleID: "app.simlink", isSupported: true,
+            refreshInterval: 600, now: { clock })
+        let recorder = ReportRecorder()
+        center.updateVoIPToken(voip)
+        center.attach { try await recorder.report($0) }
+        await until { center.voipRegistration == .registered }
+
+        clock += 600
+        recorder.nextError = GatewayError.transport("offline")
+        center.retryIfNeeded()
+        await until { recorder.infos.count == 2 }
+        await settle()
+        #expect(center.voipRegistration == .registered)
+
+        center.retryIfNeeded()
+        await until { recorder.infos.count == 3 }
+        #expect(center.voipRegistration == .registered)
+    }
+
     @Test("模拟器上 PushKit 不可用")
     func unsupported() {
         let center = makeCenter(supported: false)

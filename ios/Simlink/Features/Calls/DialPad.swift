@@ -278,33 +278,42 @@ struct KeypadView: View {
 
     private var numberDisplay: some View {
         let number = navigation.keypadNumber
+        // 两行的高度都不能随内容变：号码太长缩小字号时 Text 会变矮，"粘贴"按钮又比姓名那行高，
+        // 高度一变，下面整个键盘就跟着跳。所以每行都叠一个看不见的占位，高度取两者中较大的。
         return VStack(spacing: 6) {
-            Text(number.isEmpty ? " " : DialFormat.display(number))
-                .font(.system(size: 36, weight: .regular))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .truncationMode(.head)
-                .accessibilityLabel(number.isEmpty ? "未输入号码" : "号码")
-                .accessibilityValue(number.isEmpty ? "" : CodeChip.spelledOut(number))
-                .contextMenu {
-                    if !number.isEmpty {
-                        Button("复制", systemImage: "doc.on.doc") { Clipboard.copy(number) }
+            ZStack {
+                Text(" ")
+                    .font(.system(size: 36, weight: .regular))
+                    .hidden()
+                    .accessibilityHidden(true)
+                Text(number.isEmpty ? " " : DialFormat.display(number))
+                    .font(.system(size: 36, weight: .regular))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .truncationMode(.head)
+                    .accessibilityLabel(number.isEmpty ? "未输入号码" : "号码")
+                    .accessibilityValue(number.isEmpty ? "" : CodeChip.spelledOut(number))
+                    .contextMenu {
+                        if !number.isEmpty {
+                            Button("复制", systemImage: "doc.on.doc") { Clipboard.copy(number) }
+                        }
                     }
-                }
-            Group {
-                if number.isEmpty {
-                    PasteButton(payloadType: String.self, onPaste: KeypadPaste.handler { navigation.keypadNumber = $0 })
-                        .labelStyle(.titleAndIcon)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                } else if let name = matchedName {
+            }
+            ZStack {
+                // 粘贴按钮一直占着位置，有号码时只是看不见、点不到。
+                PasteButton(payloadType: String.self, onPaste: KeypadPaste.handler { navigation.keypadNumber = $0 })
+                    .labelStyle(.titleAndIcon)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .opacity(number.isEmpty ? 1 : 0)
+                    .allowsHitTesting(number.isEmpty)
+                    .accessibilityHidden(!number.isEmpty)
+                if !number.isEmpty, let name = matchedName {
                     Text(name)
                         .font(.headline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                } else {
-                    Text(" ").font(.headline)
                 }
             }
             .frame(minHeight: 30)

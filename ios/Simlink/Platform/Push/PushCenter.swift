@@ -7,6 +7,9 @@ import os
 ///
 /// token 可能比会话先到（冷启动时），也可能在会话期间变化，所以这里记住最新值，
 /// 有会话时把还没报过的字段报上去。日志里只记有无和长度，不记 token 本身。
+///
+/// 报过的也要隔一阵重报：APNs 说 token 作废时网关会把它删掉、等 app 再报（docs/api.md 5.0），
+/// 而 app 可以在后台活很多天不重启。不重报的话来电就一直不响，用户还不知道。
 @MainActor
 @Observable
 final class PushCenter {
@@ -51,6 +54,10 @@ final class PushCenter {
     @ObservationIgnored private var reportedAPNsToken: String?
     @ObservationIgnored private var reportTask: Task<Void, Never>?
     @ObservationIgnored private var needsAnotherReport = false
+    /// 最近一次上报成功的时间。换会话时清空。
+    @ObservationIgnored private var lastReportAt: Date?
+    @ObservationIgnored private let refreshInterval: TimeInterval
+    @ObservationIgnored private let now: () -> Date
     /// 设置页点"允许通知"时调用，由 `AppDelegate` 接到 `NotificationCoordinator`。
     @ObservationIgnored var onRequestNotificationPermission: (@MainActor () -> Void)?
 
@@ -59,10 +66,16 @@ final class PushCenter {
     /// - Parameters:
     ///   - environment: 签名里 `aps-environment` 对应的 `push_env`；nil 时不上报这个字段。
     ///   - isSupported: PushKit 能不能用（模拟器上不能）。
-    init(environment: DeviceInfo.PushEnvironment?, bundleID: String?, isSupported: Bool) {
+    ///   - refreshInterval: 回到前台时，距上次成功上报超过这么久就把 token 全部重报一遍。
+    init(
+        environment: DeviceInfo.PushEnvironment?, bundleID: String?, isSupported: Bool,
+        refreshInterval: TimeInterval = 600, now: @escaping () -> Date = { Date() }
+    ) {
         self.environment = environment
         self.bundleID = bundleID
         self.isSupported = isSupported
+        self.refreshInterval = refreshInterval
+        self.now = now
         voipRegistration = isSupported ? .inactive : .unsupported
     }
 
@@ -83,6 +96,7 @@ final class PushCenter {
         self.reporter = reporter
         reportedVoIPToken = nil
         reportedAPNsToken = nil
+        lastReportAt = nil
         refreshVoIPState(clearingFailure: true)
         reportIfNeeded()
     }
@@ -94,6 +108,7 @@ final class PushCenter {
         reporter = nil
         reportedVoIPToken = nil
         reportedAPNsToken = nil
+        lastReportAt = nil
         needsAnotherReport = false
         refreshVoIPState(clearingFailure: true)
     }
@@ -117,7 +132,7 @@ final class PushCenter {
         reportIfNeeded()
     }
 
-    /// 回到前台：上次失败的话再报一次。
+    /// 回到前台：上次失败的话再报一次；太久没报过就全部重报一遍。
     func retryIfNeeded() {
         reportIfNeeded()
     }
@@ -136,8 +151,14 @@ final class PushCenter {
         (voipToken != nil && voipToken != reportedVoIPToken) || (apnsToken != nil && apnsToken != reportedAPNsToken)
     }
 
+    /// 该把已经报过的 token 再报一遍了。
+    private var isRefreshDue: Bool {
+        guard let lastReportAt, voipToken != nil || apnsToken != nil else { return false }
+        return now().timeIntervalSince(lastReportAt) >= refreshInterval
+    }
+
     private func reportIfNeeded() {
-        guard reporter != nil, hasUnreported else { return }
+        guard reporter != nil, hasUnreported || isRefreshDue else { return }
         guard reportTask == nil else {
             needsAnotherReport = true
             return
@@ -148,23 +169,26 @@ final class PushCenter {
     private func runReports() async {
         repeat {
             needsAnotherReport = false
-            guard let reporter, hasUnreported else { break }
-            let voip = voipToken != reportedVoIPToken ? voipToken : nil
-            let apns = apnsToken != reportedAPNsToken ? apnsToken : nil
-            // 只带变了的字段：服务端按字段合并，没带的保持原值（docs/api.md 2.3）。
+            let refreshing = isRefreshDue
+            guard let reporter, hasUnreported || refreshing else { break }
+            let voip = refreshing || voipToken != reportedVoIPToken ? voipToken : nil
+            let apns = refreshing || apnsToken != reportedAPNsToken ? apnsToken : nil
+            // 平时只带变了的字段：服务端按字段合并，没带的保持原值（docs/api.md 2.3）。重报时全带上。
             let info = DeviceInfo(apnsToken: apns, voipToken: voip, pushEnvironment: environment, bundleID: bundleID)
-            if voip != nil { setVoIP(.reporting) }
+            // 重报已经报过的 token 不动界面状态：网关多半还留着它，这次不成也不算"没注册上"。
+            if voipToken != reportedVoIPToken { setVoIP(.reporting) }
             do {
                 try await reporter(info)
                 guard !Task.isCancelled else { return }
                 if let voip { reportedVoIPToken = voip }
                 if let apns { reportedAPNsToken = apns }
+                lastReportAt = now()
                 Self.log.info("推送 token 已上报（voip：\(voip != nil, privacy: .public)，apns：\(apns != nil, privacy: .public)）")
                 refreshVoIPState()
             } catch {
                 guard !Task.isCancelled else { return }
                 Self.log.error("推送 token 上报失败：\(ErrorText.describe(error), privacy: .public)")
-                if voip != nil || voipToken != reportedVoIPToken {
+                if voipToken != reportedVoIPToken {
                     setVoIP(.failed(ErrorText.describe(error)))
                 }
                 break

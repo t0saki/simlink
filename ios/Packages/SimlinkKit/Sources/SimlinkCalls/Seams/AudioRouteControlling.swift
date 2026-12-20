@@ -2,8 +2,9 @@ import Foundation
 
 /// 音频输出路由控制。所有调用都在主线程。
 ///
-/// 音频会话的类别、模式由将来的 SIP 栈统一配置；这里只接收 CallKit 激活 / 失效的通知和扬声器开关，
-/// 不自己配置 `AVAudioSession`，免得和 SIP 栈打架。
+/// app 里的实现（`CallAudioSession`）在通话开始时把 `AVAudioSession` 配成通话用的类别和模式，
+/// 负责扬声器开关和输出路由的观察；CallKit 模式下会话由系统激活，这里只接收激活 / 失效的通知。
+/// 以后接 linphone 时，语音的采集和播放由它接管，这个实现只保留类别配置和路由。
 @MainActor
 public protocol AudioRouteControlling: AnyObject {
     /// 打开或关闭扬声器。失败抛错，`CallManager` 保持原状态。

@@ -60,6 +60,7 @@ nonisolated enum CallRecordText {
 /// 辅助功能字号下整体改成竖排。和会话列表的行一致，同一个列表里不会一会儿两行一会儿三行。
 struct CallRecordRow: View {
     let record: CallRecord
+    var hasRecording = false
     let onCall: () -> Void
 
     @Environment(PeerDirectory.self) private var directory
@@ -130,6 +131,11 @@ struct CallRecordRow: View {
                 .imageScale(.small)
             Text(CallRecordText.summary(record))
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+            if hasRecording {
+                Image(systemName: "waveform")
+                    .imageScale(.small)
+                    .accessibilityLabel("有录音")
+            }
         }
         .font(.subheadline)
         .rowForeground(.secondary)
@@ -144,6 +150,7 @@ struct CallRecordRow: View {
 
     private var accessibilityText: String {
         let name = directory.displayName(for: record.peer)
-        return "\(name)，\(CallRecordText.summary(record))，\(AppFormat.fullTimestamp(record.startDate))"
+        let recording = hasRecording ? "，有录音" : ""
+        return "\(name)，\(CallRecordText.summary(record))\(recording)，\(AppFormat.fullTimestamp(record.startDate))"
     }
 }

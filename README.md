@@ -24,10 +24,10 @@ ios/
   Config/                 Base.xcconfig、Info.plist、entitlements；个人签名放 Local.xcconfig（不入库）
   Simlink/                app 界面代码
     App/                  启动（AppDelegate）、配对状态、会话（Session）、导航状态、草稿、分栏容器、调试深链
-    Platform/             CallKit 适配器、PushKit 入口、推送 token 上报、通知权限与点按跳转
+    Platform/             CallKit 适配器、PushKit 入口、推送 token 上报、通知权限与点按跳转、通话音频会话与录音
     DesignSystem/         共用组件和格式：头像、验证码胶囊、状态行、时间格式、触感、剪贴板
     Features/             Pairing / Messages / Calls / Settings
-  SimlinkTests/           app 层的单元测试（配对状态机、调试深链开关、横幅判定、CallKit 适配器、token 上报）
+  SimlinkTests/           app 层的单元测试（配对状态机、调试深链开关、横幅判定、CallKit 适配器、token 上报、录音状态机）
   SimlinkUITests/         跨功能的界面测试（真实点按）
   Packages/SimlinkKit/    业务逻辑（Swift 包，带单元测试）
     SimlinkCore           模型、号码分类与格式、网关客户端、配对、事件流、Keychain、验证码识别
@@ -155,6 +155,7 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
 | `simlink://debug/call/<answer\|decline\|hangup\|minimize\|expand>` | 操作当前通话 |
 | `simlink://debug/call/dtmf?digits=<0-9*#>` | 通话中按键 |
 | `simlink://debug/call/<mute\|speaker>?on=<0\|1>` / `call/keypad?show=<0\|1>` | 静音、扬声器、按键音键盘 |
+| `simlink://debug/call/record?on=<0\|1>` | 通话中开始 / 暂停录音（先 `xcrun simctl privacy <设备> grant microphone <bundle id>` 预授权麦克风） |
 | `simlink://debug/layout?mode=<split\|compact\|auto>` | 强制两栏 / 单栏，用来在 iPad 上模拟折叠屏的展开、折叠 |
 | `simlink://debug/unpair` | 解除配对 |
 
@@ -165,6 +166,11 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
 - 配对（扫码或粘贴链接）、解除配对、授权失效后回到配对页。
 - 短信：会话列表、验证码 / 取件码在列表和横幅里一键复制、对话、发送状态与失败重试、草稿（杀掉 app 也不丢）、搜索（点结果定位到那条）、删除（先确认）、新信息（可从通讯录选人）。
 - 电话：最近通话、未接筛选、详情、拨号盘、去电和来电的全屏界面（静音、扬声器、按键音、收起成顶部条）。
+  通话开始时把音频会话配成通话用（`playAndRecord` + `voiceChat`，允许蓝牙免提），扬声器按钮真的切换输出，
+  在系统通话界面或控制中心切的扬声器也会同步回 app；听筒出声时贴耳熄屏（界面收起时也是），全屏通话界面开着时屏幕常亮。
+- 通话录音：通话界面右上角"录音"按钮，再点暂停，同一通里接着写同一个文件；设置里可以打开"默认录音"（接通即自动录，
+  打开前提醒遵守当地法规）。录音是 `Application Support/Simlink/Recordings/<通话 ID>.m4a`（单声道 AAC，约 32 kbps），
+  只在本机、不进 iCloud 备份、不上传网关；在通话详情里播放、分享、删除，列表里有录音的通话带波形标记；解除配对时一起删掉。
 - 不替用户做决定：紧急号码（建议用系统电话）、模块离线、VoLTE 未注册、疑似短信通道号、看起来是固话的短信收件人，
   都只给提示，用户坚持就照做，结果以网关为准。只有物理上做不到的才不提供：没有号码可拨可回的（字母发件人、隐藏号码），
   以及模块同一时刻只能有一通电话。
@@ -183,6 +189,7 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
 还没做（下一步）：
 
 - **真实 SIP 栈**：现在通话走 mock 的假信令（`SimulatedCallTransport`），没有声音。接 linphone 或 PJSIP 时实现 `CallTransport` 即可。
+  在那之前，**录音只有本机麦克风一路，录不到对方的声音**；接上后换掉 `AudioCapturing` 的实现（混入对方声音），开关、存储、回放不用动。
 - **通知服务扩展与推送解密**：推送正文用配对时下发的密钥加密（见 `docs/api.md`），扩展负责解密、显示联系人姓名、突出验证码。
 - 真实网关服务端（照 `docs/api.md` 和 mock 的行为实现）。
 

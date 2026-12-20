@@ -152,7 +152,7 @@ private struct RecentCallsList: View {
     private func row(_ record: CallRecord) -> some View {
         // 能不能打通只是推测，拨出时由 placeCall 提示；只有没有号码的才不给"呼叫"。
         let peer = Peer(record.peer)
-        CallRecordRow(record: record) { call(record) }
+        CallRecordRow(record: record, hasRecording: session.recordings.contains(record.id)) { call(record) }
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                 // 不允许整行滑到底直接拨出：花的是实名卡的话费，必须再点一下。
                 if peer.hasDialableNumber {

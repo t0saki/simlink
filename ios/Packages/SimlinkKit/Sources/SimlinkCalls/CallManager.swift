@@ -649,6 +649,14 @@ public final class CallManager {
         publish()
     }
 
+    /// 音频路由在 app 之外变了（系统通话界面、控制中心切了扬声器，或接上了耳机）：只同步界面状态，
+    /// 不再回调 `AudioRouteControlling`——路由已经是这个样子了，再设一遍可能把用户刚选的输出改回去。
+    public func audioRouteDidChange(isSpeakerOn on: Bool) {
+        guard let s = presentedLiveState, s.session.isSpeakerOn != on else { return }
+        s.session.isSpeakerOn = on
+        publish()
+    }
+
     /// 发 DTMF。只在通话中有效，只接受 0-9 * #；返回是否接受。按调用顺序发出。
     @discardableResult
     public func sendDTMF(_ digits: String) -> Bool {

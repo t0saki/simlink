@@ -2,6 +2,7 @@
 import SimlinkCalls
 import SimlinkCore
 import SimlinkStore
+import os
 
 /// 电话功能自己的调试深链（`simlink://debug/<…>`）。壳层和信息都没认出的路径会转到这里。
 /// 返回 true 表示已处理。
@@ -17,6 +18,7 @@ import SimlinkStore
 ///   simlink://debug/call/mute?on=<0|1>
 ///   simlink://debug/call/speaker?on=<0|1>
 ///   simlink://debug/call/keypad?show=<0|1>       通话界面里的按键音键盘
+///   simlink://debug/call/record?on=<0|1>         通话中开始 / 暂停录音（模拟器上先 `simctl privacy … grant microphone`）
 enum CallsDebugRoutes {
     static func handle(_ route: DebugRoute) -> Bool {
         let navigation = route.navigation
@@ -68,6 +70,18 @@ enum CallsDebugRoutes {
             calls.setSpeaker(route["on"] != "0")
         case ("call", "keypad"):
             navigation.isInCallKeypadShown = route["show"] != "0"
+        case ("call", "record"):
+            guard let session = route.session, let call = session.calls.current, call.phase == .active else { return false }
+            if route["on"] == "0" {
+                session.recorder.pause()
+            } else {
+                let recorder = session.recorder
+                Task {
+                    if let failure = await recorder.start(callID: call.id) {
+                        AppLog.debug.error("调试深链开始录音失败：\(String(describing: failure), privacy: .public)")
+                    }
+                }
+            }
         default:
             return false
         }

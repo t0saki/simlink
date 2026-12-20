@@ -1,14 +1,13 @@
 import SimlinkCalls
 import SimlinkCore
 import SwiftUI
+import UIKit
 
 /// 全屏通话界面。固定深色背景（系统电话的惯例），内容限宽居中，按钮直径随屏幕大小缩放。
 ///
 /// 只读 `CallSession` 快照，所有操作走 `session.calls`；界面自己不存通话状态，
 /// 折叠/展开或窗口重建后看到的仍是同一通电话的同一个阶段。
-///
-/// TODO(真实音频)：接上 SIP 音频后在这里加屏幕常亮（`isIdleTimerDisabled`，扬声器外放时）
-/// 和听筒贴耳熄屏（`UIDevice.isProximityMonitoringEnabled`，非扬声器的通话中）。
+/// 贴耳熄屏和屏幕常亮由 `CallPresentationModifier` 管（界面收起时也要贴耳熄屏）。
 struct CallScreen: View {
     let call: CallSession
 
@@ -99,6 +98,9 @@ struct CallScreen: View {
                 .accessibilityHint("通话继续，可以去看信息")
             }
             Spacer()
+            if call.phase == .active {
+                CallRecordButton(callID: call.id)
+            }
         }
     }
 
@@ -246,6 +248,67 @@ struct CallScreen: View {
                 } else {
                     Color.clear.frame(width: d, height: 1)
                 }
+            }
+        }
+    }
+}
+
+/// 顶部右侧的录音开关：没在录是"录音"胶囊，录音中是红点 +"录音中"，再点暂停。
+private struct CallRecordButton: View {
+    let callID: String
+
+    @Environment(Session.self) private var session
+    @State private var isShowingPermissionAlert = false
+
+    private var isOn: Bool { session.recorder.isOn(for: callID) }
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 6) {
+                if isOn {
+                    Circle()
+                        .fill(.red)
+                        .frame(width: 10, height: 10)
+                    Text("录音中")
+                } else {
+                    Image(systemName: "record.circle")
+                    Text("录音")
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(.white.opacity(isOn ? 0.24 : 0.14), in: .capsule)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityLabel("录音")
+        .accessibilityValue(isOn ? "正在录音" : "未录音")
+        .accessibilityHint(isOn ? "轻点两下暂停录音" : "轻点两下开始录音")
+        .alert("没有麦克风权限", isPresented: $isShowingPermissionAlert) {
+            Button("去系统设置") {
+                guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                UIApplication.shared.open(url)
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("在系统设置里允许 Simlink 使用麦克风后才能录音。")
+        }
+    }
+
+    private func toggle() {
+        let recorder = session.recorder
+        if isOn {
+            recorder.pause()
+            return
+        }
+        Task {
+            if await recorder.start(callID: callID) == .microphoneDenied {
+                isShowingPermissionAlert = true
             }
         }
     }

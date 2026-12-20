@@ -21,6 +21,11 @@ final class Session {
     let messages: MessageService
     let calls: CallManager
     let drafts: DraftStore
+    /// 通话音频会话：类别、扬声器、输出路由。
+    let audio: CallAudioSession
+    let recordings: RecordingStore
+    let recorder: CallRecorder
+    let microphone: any MicrophoneAccess
 
     // MARK: 可观察状态
 
@@ -55,12 +60,18 @@ final class Session {
     @ObservationIgnored private var isShutDown = false
     /// 会话自己发起的后台任务（同步、刷新、恢复发件、上报设备）。shutdown 时取消并等它们结束。
     @ObservationIgnored private var work: [UUID: Task<Void, Never>] = [:]
+    /// 最近看到的、已接通的那通。只在它变化时触发自动录音，免得暂停后又被自动开起来。
+    @ObservationIgnored private var connectedCallID: String?
 
     // MARK: - 创建
 
     /// 打开文件库并创建会话。库打不开时退回内存库（只丢离线缓存，功能照常）。
     /// - Parameter systemUI: 真机上是全进程共用的 CallKit 适配器，模拟器上是 app 内界面。
-    static func open(credentials: Credentials, systemUI: any SystemCallUI = InAppCallUI()) -> Session {
+    static func open(
+        credentials: Credentials,
+        systemUI: any SystemCallUI = InAppCallUI(),
+        audio: CallAudioDependencies = .live()
+    ) -> Session {
         let database: AppDatabase
         do {
             database = try AppDatabase(path: databaseURL.path)
@@ -69,7 +80,7 @@ final class Session {
             // 内存库不会失败；真失败说明进程状态已经坏了。
             database = try! AppDatabase.inMemory()
         }
-        return Session(credentials: credentials, database: database, systemUI: systemUI)
+        return Session(credentials: credentials, database: database, systemUI: systemUI, audio: audio)
     }
 
     /// 放 Application Support：不进"文件"app。凭据是 ThisDeviceOnly，换机恢复后会要求重新配对并清库。
@@ -78,7 +89,13 @@ final class Session {
             .appending(path: "simlink.sqlite")
     }
 
-    init(credentials: Credentials, database: AppDatabase, systemUI: any SystemCallUI = InAppCallUI()) {
+    /// - Parameter audio: 单元测试传假的，不碰真实的音频会话和麦克风。
+    init(
+        credentials: Credentials,
+        database: AppDatabase,
+        systemUI: any SystemCallUI = InAppCallUI(),
+        audio dependencies: CallAudioDependencies = .live()
+    ) {
         self.credentials = credentials
         self.database = database
         let client = HTTPGatewayClient(credentials: credentials)
@@ -89,18 +106,37 @@ final class Session {
         messages = MessageService(client: client, database: database)
         drafts = DraftStore(database: database)
 
+        let audio = CallAudioSession(backend: dependencies.backend, managesActivation: dependencies.managesActivation)
+        let recordings = RecordingStore(directory: dependencies.recordingsDirectory)
+        let recorder = CallRecorder(
+            store: recordings,
+            capture: dependencies.capture,
+            microphone: dependencies.microphone,
+            prepareAudio: { [weak audio] in audio?.prepareForCapture() ?? false },
+            isInForeground: dependencies.isInForeground,
+            recordsByDefault: dependencies.recordsByDefault
+        )
+        self.audio = audio
+        self.recordings = recordings
+        self.recorder = recorder
+        microphone = dependencies.microphone
+
         let modem = modem
-        calls = CallManager(
+        let calls = CallManager(
             client: client,
             events: events,
             transport: Self.makeCallTransport(client: client, events: events),
             systemUI: systemUI,
-            audioRoute: NoopAudioRoute(),
+            audioRoute: audio,
             availability: { modem.availability }
         )
+        self.calls = calls
+        audio.onSpeakerRouteChange = { [weak calls] isOn in calls?.audioRouteDidChange(isSpeakerOn: isOn) }
+        audio.onActivationChange = { [weak recorder] isActive in recorder?.audioSessionDidChange(isActive: isActive) }
         calls.onCallEnded = { [weak self] call in self?.callDidEnd(call) }
         startObserving()
         observeLiveCall()
+        observeCurrentCall()
     }
 
     /// 接真实 SIP 栈（linphone）时替换这里；这一轮用 mock 的假信令通道。
@@ -263,8 +299,39 @@ final class Session {
 
     private func liveCallMayHaveChanged() {
         guard !isShutDown else { return }
-        if calls.hasLiveCall { prepareForIncomingCall() }
+        if calls.hasLiveCall {
+            prepareForIncomingCall()
+            audio.callDidStart()
+        } else {
+            // 先停录音再释放音频会话：采集还在跑时释放会失败。
+            recorder.finish()
+            audio.callDidEnd()
+        }
         observeLiveCall()
+    }
+
+    /// 通话接通时按"默认录音"自动开始；换了一通或结束时把上一通的录音收尾。
+    private func observeCurrentCall() {
+        withObservationTracking {
+            _ = calls.current
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.currentCallMayHaveChanged() }
+        }
+    }
+
+    private func currentCallMayHaveChanged() {
+        guard !isShutDown else { return }
+        let call = calls.current
+        let connected = call?.phase == .active ? call?.id : nil
+        if connected != connectedCallID {
+            connectedCallID = connected
+            if let recording = recorder.callID, recording != connected { recorder.finish() }
+            if let connected {
+                let recorder = recorder
+                Task { await recorder.callDidConnect(callID: connected) }
+            }
+        }
+        observeCurrentCall()
     }
 
     private func callDidEnd(_ call: CallSession) {
@@ -302,6 +369,8 @@ final class Session {
         for task in observers { task.cancel() }
         observers.removeAll()
         calls.hangUp()
+        recorder.finish()
+        audio.callDidEnd()
         events.stop()
         // 挂起的库上写入会失败，先恢复，让下面的收尾和之后的清库都能完成。
         AppDatabase.resumeAll()
@@ -377,13 +446,14 @@ final class Session {
         }
     }
 
-    /// 删掉本地全部数据（短信、通话记录、草稿、缓存）。
+    /// 删掉本地全部数据（短信、通话记录、草稿、录音、缓存）。
     func wipeLocalData() async {
         do {
             try await database.wipe()
         } catch {
             AppLog.session.error("清空数据库失败：\(String(describing: error), privacy: .public)")
         }
+        recordings.deleteAll()
     }
 
     // MARK: - 观察

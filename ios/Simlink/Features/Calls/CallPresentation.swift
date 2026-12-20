@@ -26,6 +26,29 @@ enum InAppCallScreenPolicy {
     }
 }
 
+/// 通话时屏幕的行为：贴耳熄屏、常亮。判定是纯函数。
+nonisolated struct CallDeviceBehavior: Equatable {
+    var proximity = false
+    var keepsAwake = false
+
+    static let idle = CallDeviceBehavior()
+
+    /// 贴耳熄屏：和系统电话一致，听筒出声的去电、接通中、通话中都开，界面收起时也开；振铃中的来电不开（要看屏幕接听）。
+    static func usesProximitySensor(call: CallSession?, output: AudioOutputKind) -> Bool {
+        guard let call, output == .receiver else { return false }
+        switch call.phase {
+        case .dialing, .remoteRinging, .connecting, .active: return true
+        case .incomingRinging, .ended: return false
+        }
+    }
+
+    /// 屏幕常亮：全屏通话界面开着时。收起后让屏幕照常自动锁定。
+    static func keepsScreenAwake(call: CallSession?, showsFullScreen: Bool) -> Bool {
+        guard let call, call.isLive else { return false }
+        return showsFullScreen
+    }
+}
+
 private struct CallPresentationModifier: ViewModifier {
     @Environment(Session.self) private var session
     @Environment(AppNavigation.self) private var navigation
@@ -39,6 +62,13 @@ private struct CallPresentationModifier: ViewModifier {
     private var showsFullScreen: Bool {
         guard let current else { return false }
         return !navigation.isCallMinimized && InAppCallScreenPolicy.showsScreen(for: current)
+    }
+
+    private var deviceBehavior: CallDeviceBehavior {
+        CallDeviceBehavior(
+            proximity: CallDeviceBehavior.usesProximitySensor(call: current, output: session.audio.output),
+            keepsAwake: CallDeviceBehavior.keepsScreenAwake(call: current, showsFullScreen: showsFullScreen)
+        )
     }
 
     func body(content: Content) -> some View {
@@ -59,7 +89,14 @@ private struct CallPresentationModifier: ViewModifier {
                     .environment(directory)
             )
         }
-        .onDisappear { overlay.tearDown() }
+        .onDisappear {
+            overlay.tearDown()
+            // 会话销毁（解除配对）时这个视图会消失：不能把熄屏、常亮留在通话之外。
+            Self.apply(.idle)
+        }
+        .onChange(of: deviceBehavior, initial: true) { _, behavior in
+            Self.apply(behavior)
+        }
         .onChange(of: current?.id, initial: true) { _, _ in
             // 新的一通（或通话结束清空）都从全屏开始。
             navigation.isCallMinimized = false
@@ -67,6 +104,17 @@ private struct CallPresentationModifier: ViewModifier {
         }
         .onChange(of: OverlayDemand(callScreen: showsFullScreen, alert: navigation.callStartIssue != nil), initial: true) { _, demand in
             overlay.update(demand)
+        }
+    }
+}
+
+extension CallPresentationModifier {
+    fileprivate static func apply(_ behavior: CallDeviceBehavior) {
+        if UIDevice.current.isProximityMonitoringEnabled != behavior.proximity {
+            UIDevice.current.isProximityMonitoringEnabled = behavior.proximity
+        }
+        if UIApplication.shared.isIdleTimerDisabled != behavior.keepsAwake {
+            UIApplication.shared.isIdleTimerDisabled = behavior.keepsAwake
         }
     }
 }

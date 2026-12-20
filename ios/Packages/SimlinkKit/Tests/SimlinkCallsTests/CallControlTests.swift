@@ -54,6 +54,27 @@ struct CallControlTests {
         #expect(h.audio.history == [true, false])
     }
 
+    @Test("外部切换路由：只更新界面状态，不回调路由控制；没有未结束的通话时是空操作")
+    func externalRouteChange() async throws {
+        let h = Harness()
+        h.manager.audioRouteDidChange(isSpeakerOn: true)
+        #expect(h.session == nil)
+
+        _ = try await h.activeOutgoing()
+        h.manager.audioRouteDidChange(isSpeakerOn: true)
+        #expect(h.session?.isSpeakerOn == true)
+        h.manager.audioRouteDidChange(isSpeakerOn: false)
+        #expect(h.session?.isSpeakerOn == false)
+        #expect(h.audio.history.isEmpty, "路由已经变了，不应再设一遍")
+
+        h.manager.audioRouteDidChange(isSpeakerOn: true)
+        h.manager.hangUp()
+        let ended = h.session
+        h.manager.audioRouteDidChange(isSpeakerOn: false)
+        #expect(h.session == ended, "已结束的通话不再跟着路由变")
+        #expect(h.session?.isSpeakerOn == true)
+    }
+
     @Test("DTMF：只接受 0-9 * #，只在通话中，按顺序发出并累积")
     func dtmf() async throws {
         let h = Harness()

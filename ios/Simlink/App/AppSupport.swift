@@ -9,6 +9,7 @@ nonisolated enum AppLog {
     static let session = Logger(subsystem: subsystem, category: "session")
     static let contacts = Logger(subsystem: subsystem, category: "contacts")
     static let debug = Logger(subsystem: subsystem, category: "debug")
+    static let audio = Logger(subsystem: subsystem, category: "audio")
 }
 
 /// 把各种错误翻成给人看的中文。

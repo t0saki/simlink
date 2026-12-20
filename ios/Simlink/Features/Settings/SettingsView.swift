@@ -4,7 +4,7 @@ import SimlinkStore
 import SwiftUI
 import UIKit
 
-/// 设置：模块状态、网关、通讯录、解除配对、关于。
+/// 设置：模块状态、网关、推送、通话录音、通讯录、解除配对、关于。
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
@@ -19,6 +19,7 @@ struct SettingsView: View {
             ModemSection()
             GatewaySection()
             PushSection()
+            RecordingSection()
             ContactsSection()
 
             Section {
@@ -48,8 +49,8 @@ struct SettingsView: View {
                     }
                 } message: {
                     Text(session.calls.hasLiveCall
-                         ? "进行中的通话会被挂断。这台 iPhone 上的短信、通话记录和草稿会被删除。网关上的数据不受影响，重新配对后会再同步回来。"
-                         : "这台 iPhone 上的短信、通话记录和草稿会被删除。网关上的数据不受影响，重新配对后会再同步回来。")
+                         ? "进行中的通话会被挂断。这台 iPhone 上的短信、通话记录、草稿和录音会被删除。网关上的数据不受影响，重新配对后会再同步回来。"
+                         : "这台 iPhone 上的短信、通话记录、草稿和录音会被删除。网关上的数据不受影响，重新配对后会再同步回来。")
                 }
             } footer: {
                 Text("解除后需要重新扫描配对二维码才能使用。")
@@ -259,6 +260,91 @@ private struct PushSection: View {
     private static func openNotificationSettings() {
         guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
         UIApplication.shared.open(url)
+    }
+}
+
+// MARK: - 通话录音
+
+private struct RecordingSection: View {
+    @Environment(Session.self) private var session
+    @Environment(\.scenePhase) private var scenePhase
+
+    @AppStorage(RecordingSettings.recordByDefaultKey) private var recordsByDefault = false
+    @State private var isConfirmingEnable = false
+    @State private var isConfirmingDeleteAll = false
+
+    private var recordings: RecordingStore { session.recordings }
+
+    var body: some View {
+        Section {
+            // 从关到开要先确认（录音合不合法得用户自己判断）；确认前开关保持关。从开到关不问。
+            Toggle("默认录音", isOn: Binding(
+                get: { recordsByDefault },
+                set: { on in
+                    if on, !recordsByDefault {
+                        isConfirmingEnable = true
+                    } else {
+                        recordsByDefault = on
+                    }
+                }
+            ))
+            .alert("默认录下每一通电话？", isPresented: $isConfirmingEnable) {
+                Button("开启") { enable() }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("开启后，电话接通时会自动开始录音，对方不会收到提示。各个国家和地区对通话录音的规定不同，有的要求事先告知对方或征得对方同意。请确认你的用法符合所在地和对方所在地的法规。")
+            }
+
+            if recordsByDefault, session.microphone.status == .denied {
+                Text("没有麦克风权限，无法录音")
+                    .foregroundStyle(.red)
+                Button("去系统设置") {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    UIApplication.shared.open(url)
+                }
+            }
+
+            LabeledContent("已保存的录音", value: RecordingSummaryText.text(count: recordings.count, bytes: recordings.totalBytes))
+
+            Button("删除全部录音", role: .destructive) {
+                isConfirmingDeleteAll = true
+            }
+            .disabled(recordings.count == 0)
+            .confirmationDialog("删除全部录音？", isPresented: $isConfirmingDeleteAll, titleVisibility: .visible) {
+                Button("删除全部录音", role: .destructive) { recordings.deleteAll() }
+            } message: {
+                Text("这台 iPhone 上的 \(recordings.count) 条录音会被删除，删除后无法恢复。")
+            }
+        } header: {
+            Text("通话录音")
+        } footer: {
+            Text("录音只保存在这台 iPhone 上，不会上传到网关。可以在通话记录的详情里播放、分享和删除。")
+        }
+        .onAppear {
+            session.microphone.refresh()
+            recordings.reload()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // 可能刚从系统设置里改了麦克风权限回来。
+            if phase == .active { session.microphone.refresh() }
+        }
+    }
+
+    private func enable() {
+        recordsByDefault = true
+        guard session.microphone.status == .undetermined else { return }
+        let microphone = session.microphone
+        Task { _ = await microphone.request() }
+    }
+}
+
+/// 设置页"已保存的录音"那一行。
+nonisolated enum RecordingSummaryText {
+    /// "3 条 · 1.2 MB"；没有录音时"无"。不足 0.1 MB 的也显示 0.1，免得有录音却显示 0.0。
+    static func text(count: Int, bytes: Int64) -> String {
+        guard count > 0 else { return "无" }
+        let megabytes = max(Double(bytes) / 1_000_000, 0.1)
+        return "\(count) 条 · \(megabytes.formatted(.number.precision(.fractionLength(1)))) MB"
     }
 }
 

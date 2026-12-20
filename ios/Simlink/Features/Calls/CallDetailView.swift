@@ -1,7 +1,8 @@
+import SimlinkCalls
 import SimlinkCore
 import SwiftUI
 
-/// 一条通话记录的详情：对方是谁、这通电话怎样、和这个号码的近期通话，以及呼叫 / 发信息 / 复制号码。
+/// 一条通话记录的详情：对方是谁、这通电话怎样、录音、和这个号码的近期通话，以及呼叫 / 发信息 / 复制号码。
 struct CallDetailView: View {
     let record: CallRecord
     /// 全部通话记录（按时间倒序），用来列出同一号码的近期通话。
@@ -12,6 +13,8 @@ struct CallDetailView: View {
     @Environment(PeerDirectory.self) private var directory
 
     @State private var copyCount = 0
+    /// 这通录音的播放器。换了一条记录、录音被删时重建或清空。
+    @State private var player: RecordingPlayer?
 
     private var peer: Peer { Peer(record.peer) }
 
@@ -49,6 +52,10 @@ struct CallDetailView: View {
                 Text("这通电话")
             }
 
+            if let recordingURL, let player {
+                RecordingSection(callID: record.id, url: recordingURL, player: player)
+            }
+
             if !recentCalls.isEmpty {
                 Section("近期通话") {
                     ForEach(recentCalls) { other in
@@ -61,6 +68,18 @@ struct CallDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.success, trigger: copyCount)
+        .task(id: recordingURL) {
+            player?.stop()
+            player = recordingURL.map { RecordingPlayer(url: $0, audio: session.audio) }
+        }
+        .onChange(of: session.calls.hasLiveCall) { _, isLive in
+            if isLive { player?.stop() }
+        }
+        .onDisappear { player?.stop() }
+    }
+
+    private var recordingURL: URL? {
+        session.recordings.url(for: record.id)
     }
 
     private var resultText: String {
@@ -107,6 +126,83 @@ struct CallDetailView: View {
                     Clipboard.copy(number)
                     copyCount += 1
                 }
+            }
+        }
+    }
+}
+
+/// 这通电话的录音：播放 / 暂停、可拖动的进度、分享、删除。
+private struct RecordingSection: View {
+    let callID: String
+    let url: URL
+    let player: RecordingPlayer
+
+    @Environment(Session.self) private var session
+    /// 拖动进度条时的位置；松手才跳过去，拖动中不被播放进度拉回。
+    @State private var scrubTime: TimeInterval?
+    @State private var isConfirmingDelete = false
+
+    private var shownTime: TimeInterval { scrubTime ?? player.currentTime }
+
+    var body: some View {
+        Section("录音") {
+            HStack(spacing: 12) {
+                Button {
+                    player.toggle()
+                } label: {
+                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 36))
+                        .symbolRenderingMode(.hierarchical)
+                }
+                .buttonStyle(.borderless)
+                // 通话占着音频会话，打完再听。
+                .disabled(player.isUnavailable || session.calls.hasLiveCall)
+                .accessibilityLabel(player.isPlaying ? "暂停" : "播放录音")
+
+                VStack(spacing: 2) {
+                    Slider(
+                        value: Binding(get: { shownTime }, set: { scrubTime = $0 }),
+                        in: 0...max(player.duration, 0.1)
+                    ) { editing in
+                        if !editing, let scrubTime {
+                            player.seek(to: scrubTime)
+                            self.scrubTime = nil
+                        }
+                    }
+                    .disabled(player.isUnavailable)
+                    .accessibilityLabel("播放进度")
+                    .accessibilityValue("\(AppFormat.callDuration(shownTime))，共 \(AppFormat.callDuration(player.duration))")
+                    HStack {
+                        Text(AppFormat.callClock(shownTime))
+                        Spacer()
+                        Text(AppFormat.callClock(player.duration))
+                    }
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                }
+            }
+            .padding(.vertical, 4)
+
+            ShareLink(item: url) {
+                Label("分享录音", systemImage: "square.and.arrow.up")
+            }
+
+            Button(role: .destructive) {
+                isConfirmingDelete = true
+            } label: {
+                Label("删除录音", systemImage: "trash")
+            }
+            // 列表里 destructive 按钮只有文字变红，图标还是强调色。
+            .tint(.red)
+            .confirmationDialog("删除这通电话的录音？", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+                Button("删除录音", role: .destructive) {
+                    player.stop()
+                    session.recordings.delete(callID)
+                }
+            } message: {
+                Text("删除后无法恢复。")
             }
         }
     }
