@@ -58,6 +58,9 @@ struct NotificationServiceTests {
         #expect(c.threadIdentifier == PushCipher.threadIdentifier(peer: "95588", key: Self.key))
         #expect(c.userInfo["peer"] as? String == "95588")
         #expect(c.userInfo["id"] as? String == "m_27ad30b935f857ee", "原有字段保留")
+        // 服务端不带 category，扩展按内容设：有号码可回、识别出验证码。
+        #expect(c.categoryIdentifier == NotificationCategory.copyCodeAndReply.rawValue)
+        #expect(c.userInfo[NotificationUserInfoKey.code] as? String == "482913")
     }
 
     @Test("查到联系人时标题换成姓名")
@@ -84,6 +87,7 @@ struct NotificationServiceTests {
         #expect(c.body == "021 5888 1234")
         #expect(c.userInfo["peer"] as? String == "+862158881234")
         #expect(NotificationDestination(userInfo: c.userInfo) == .call(id: callID))
+        #expect(c.categoryIdentifier == NotificationCategory.callBack.rawValue)
     }
 
     @Test("英文：副标题里验证码的叫法、未接来电的标题、隐藏号码跟着语言走，正文和号码分组不变")
@@ -123,6 +127,7 @@ struct NotificationServiceTests {
             #expect(delivered.first?.title == "新短信" && delivered.first?.subtitle == "", "\(name)")
             #expect(delivered.first?.threadIdentifier == "5f0c9e1b7a2d4c3e", "\(name)")
             #expect(delivered.first?.userInfo["peer"] == nil, "\(name)")
+            #expect(delivered.first?.categoryIdentifier == "", "\(name)：占位通知没有按钮")
         }
     }
 

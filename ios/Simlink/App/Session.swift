@@ -62,6 +62,8 @@ final class Session {
     @ObservationIgnored private var work: [UUID: Task<Void, Never>] = [:]
     /// 最近看到的、已接通的那通。只在它变化时触发自动录音，免得暂停后又被自动开起来。
     @ObservationIgnored private var connectedCallID: String?
+    /// 正在进行的 `performInBackground` 个数。不为 0 时后台收尾不挂起数据库，等最后一件做完再挂。
+    @ObservationIgnored private var backgroundOperations = 0
 
     // MARK: - 创建
 
@@ -270,6 +272,47 @@ final class Session {
         suspendForBackground()
     }
 
+    /// 在后台做一件要写库、联网的事（通知上的"回复"）。在前台时直接做。
+    ///
+    /// app 这时多半是被系统在后台叫醒的（甚至是冷启动）：数据库是挂起的，先恢复。
+    /// 发短信、标已读走 HTTPS，不用事件流，所以不连它。做完后如果仍在后台、没有通话，照进后台的做法收尾挂起，
+    /// 并且在返回之前就开始收尾：调用方一返回就会交还系统给的后台时间。
+    ///
+    /// 超过 `timeLimit` 不再等，返回 nil。`operation` 不会被取消：没做完的部分（比如发件提交）
+    /// 在库挂起后写不进去，留在库里原来的状态，下次回到前台时恢复（`resumeInterruptedSends`）。
+    func performInBackground<T: Sendable>(
+        timeLimit: Duration, _ operation: @escaping @MainActor (Session) async -> T
+    ) async -> T? {
+        backgroundOperations += 1
+        if !isForeground, !isShutDown { AppDatabase.resumeAll() }
+        // 系统给通知操作的时间以调用方交还为界；万一 app 中途从前台退到后台，这里再要一点，到点就挂起库。
+        let backgroundTask = BackgroundTask(name: "simlink.background-work") { AppDatabase.suspendAll() }
+        let result = await Self.withTimeLimit(timeLimit) { [self] in await operation(self) }
+        backgroundOperations -= 1
+        if !isForeground, !isShutDown, backgroundOperations == 0, !calls.hasLiveCall { suspendForBackground() }
+        backgroundTask.end()
+        return result
+    }
+
+    /// 等 `operation` 的结果，最多等 `limit`；超时返回 nil，`operation` 接着在后台跑完。
+    private static func withTimeLimit<T: Sendable>(
+        _ limit: Duration, _ operation: @escaping @MainActor () async -> T
+    ) async -> T? {
+        let once = ResumeOnce<T?>()
+        return await withCheckedContinuation { continuation in
+            once.continuation = continuation
+            let timer = Task {
+                try? await Task.sleep(for: limit)
+                once.resume(nil)
+            }
+            Task {
+                let value = await operation()
+                timer.cancel()
+                once.resume(value)
+            }
+        }
+    }
+
     private func suspendForBackground() {
         let backgroundTask = BackgroundTask(name: "simlink.suspend") {
             // 时间到了还没收尾完：直接挂起数据库，宁可让进行中的写失败也不能被系统杀。
@@ -280,8 +323,8 @@ final class Session {
             await drafts.flush()
             await sync.stop()
             _ = await calls.unregisterIfIdle()
-            // 收尾期间又回到前台的话不能再挂起。
-            if !isForeground, !calls.hasLiveCall { AppDatabase.suspendAll() }
+            // 收尾期间又回到前台、来了电话、或者开始在后台做事（`performInBackground`）的话不能再挂起。
+            if !isForeground, !calls.hasLiveCall, backgroundOperations == 0 { AppDatabase.suspendAll() }
             backgroundTask.end()
         }
     }
@@ -545,6 +588,17 @@ private final class ModemAvailability {
     /// 还没拿到状态时放行，由网关返回 503 兜底。
     var availability: CallAvailability {
         status.map(CallAvailability.init) ?? .available
+    }
+}
+
+/// 只 resume 一次的 continuation：超时和结果谁先到用谁。
+@MainActor
+private final class ResumeOnce<T: Sendable> {
+    var continuation: CheckedContinuation<T, Never>?
+
+    func resume(_ value: T) {
+        continuation?.resume(returning: value)
+        continuation = nil
     }
 }
 

@@ -1,6 +1,18 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "发送" : {
+      "comment" : "通知上\"回复\"输入框的发送按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
     "取件码" : {
       "comment" : "取件码的叫法，用法同\"验证码\"",
       "extractionState" : "manual",
@@ -33,6 +45,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This conflicts with the gateway's current state"
+          }
+        }
+      }
+    },
+    "回复" : {
+      "comment" : "新短信通知上的操作按钮：不打开 app，输入文字直接回短信",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply"
+          }
+        }
+      }
+    },
+    "回拨" : {
+      "comment" : "未接来电通知上的操作按钮：打开 app 回拨这个号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call Back"
+          }
+        }
+      }
+    },
+    "复制验证码" : {
+      "comment" : "新短信通知上的操作按钮：把识别出的验证码或取件码复制到剪贴板",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Code"
           }
         }
       }
@@ -93,6 +141,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The modem is on another call"
+          }
+        }
+      }
+    },
+    "短信" : {
+      "comment" : "通知上\"回复\"输入框的占位文字",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text Message"
           }
         }
       }

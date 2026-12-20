@@ -72,6 +72,66 @@
           }
         }
       }
+    },
+    "Simlink 还没有和网关配对" : {
+      "comment" : "通知上回复短信失败的原因：没有配对",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simlink isn’t paired with a gateway"
+          }
+        }
+      }
+    },
+    "信息太长，已存为草稿" : {
+      "comment" : "通知上回复短信失败的原因：超过网关允许的长度，文字已放进那个会话的草稿",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message is too long, so it was saved as a draft"
+          }
+        }
+      }
+    },
+    "回复没有发出去：%@" : {
+      "comment" : "通知上回复短信失败时的本地通知正文，参数是原因（如\"网络不通，连不上网关\"）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply not sent: %@"
+          }
+        }
+      }
+    },
+    "暂时读不到配对信息，请解锁 iPhone 后再试" : {
+      "comment" : "通知上回复短信失败的原因：重启后还没解锁过，读不到凭据",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing info isn’t available yet. Unlock your iPhone and try again."
+          }
+        }
+      }
+    },
+    "网关迟迟没有回应，请打开会话查看是否已发出" : {
+      "comment" : "通知上回复短信时等网关超时的原因。发件可能还在路上，所以不说一定失败",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The gateway didn’t respond in time. Open the conversation to see whether it was sent."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

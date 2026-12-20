@@ -55,6 +55,19 @@ final class DraftStore {
         Task { try? await database.setDraft("", for: peer) }
     }
 
+    /// 把没能发出的文字放回会话的草稿，立即写库。已有草稿时接在后面，不覆盖。
+    /// 通知上回复时没写进库的（太长、库出错）用这个保住，打开会话就在输入框里。
+    func keep(_ text: String, for peer: PeerID) async {
+        guard !isClosed else { return }
+        // 还没载入过：先读库里的草稿，免得之后的载入因为内存里已有内容而被丢掉。
+        let stored: String? = texts[peer] == nil ? try? await database.draft(for: peer) : nil
+        requested.insert(peer)
+        let existing = texts[peer] ?? stored ?? ""
+        texts[peer] = existing.isEmpty ? text : existing + "\n" + text
+        pendingSaves.removeValue(forKey: peer)?.cancel()
+        await persist(peer)
+    }
+
     /// 写完防抖中的草稿后停止落库（解除配对、清库前调用）。
     func close() async {
         await flush()

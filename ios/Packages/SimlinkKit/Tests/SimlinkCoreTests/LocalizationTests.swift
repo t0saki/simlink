@@ -65,6 +65,16 @@ struct LocalizationTests {
         #expect(PushNotificationText.missedCallTitle(in: .simplifiedChinese) == "未接来电")
     }
 
+    @Test("通知上的操作按钮按指定语言取")
+    func notificationActionsInEnglish() {
+        #expect(NotificationActionID.reply.title(in: .english) == "Reply")
+        #expect(NotificationActionID.copyCode.title(in: .english) == "Copy Code")
+        #expect(NotificationActionID.callBack.title(in: .english) == "Call Back")
+        #expect(NotificationActionID.replyPlaceholder(in: .english) == "Text Message")
+        #expect(NotificationActionID.replySendButton(in: .english) == "Send")
+        #expect(NotificationActionID.callBack.title(in: .simplifiedChinese) == "回拨")
+    }
+
     @Test("三个 target 代码里取的每一句文案，String Catalog 里都有英文")
     func catalogsCoverEveryLiteral() throws {
         let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources").standardized

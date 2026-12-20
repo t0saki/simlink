@@ -68,7 +68,8 @@ struct PushNotificationContentTests {
         #expect(content.title == "95588")
         #expect(content.subtitle == "验证码 482913")
         #expect(content.body == "【工商银行】验证码 482913，5分钟内有效。")
-        #expect(content.userInfo == ["peer": "95588"])
+        #expect(content.userInfo == ["peer": "95588", "code": "482913", "code_kind": "verification"])
+        #expect(content.category == .copyCodeAndReply)
     }
 
     @Test("篡改密文、tag、nonce，换密钥，截短，都解不开")
@@ -175,6 +176,81 @@ struct PushNotificationContentTests {
         let upper = try missed(callPlain(peer: "", id: Self.callID.uppercased()))
         let hidden = try #require(PushNotificationContent.make(userInfo: upper, key: Self.key) { _ in nil })
         #expect(hidden.body == "未知号码")
+    }
+
+    // MARK: - 通知类别
+
+    @Test("短信：有可回的号码才带回复，识别出码才带复制，都没有不设类别", arguments: [
+        // 手机、服务短号、通道号、国际号码、固话都算有号码（能不能收到短信只提示，不拦）。
+        ("+8613800138000", "周末回来吗？", NotificationCategory?.some(.reply)),
+        ("10086", "您本月话费 58.00 元。", .reply),
+        ("+862158881234", "hi", .reply),
+        ("+14155550123", "hi", .reply),
+        ("95588", "【工商银行】验证码 482913，5分钟内有效。", .copyCodeAndReply),
+        ("1069012345678", "【菜鸟驿站】取件码 3-2-1047，请尽快领取。", .copyCodeAndReply),
+        ("Apple", "Your Apple Account code is: 123456", .copyCode),
+        ("", "验证码 482913", .copyCode),
+        ("Apple", "Your order has shipped.", nil),
+        ("", "hi", nil),
+    ])
+    func smsCategory(peer: String, body: String, expected: NotificationCategory?) throws {
+        let info = try sms(smsPlain(peer: peer, body: body))
+        let content = try #require(PushNotificationContent.make(userInfo: info, key: Self.key) { _ in nil })
+        #expect(content.category == expected)
+    }
+
+    @Test("识别出的码和种类写进 userInfo；没有码时只有 peer")
+    func codeInUserInfo() throws {
+        let pickup = try sms(smsPlain(peer: "1069012345678", body: "【菜鸟驿站】您的包裹已到站，取件码 3-2-1047，请尽快领取。"))
+        let p = try #require(PushNotificationContent.make(userInfo: pickup, key: Self.key) { _ in nil })
+        #expect(p.userInfo == ["peer": "1069012345678", "code": "3-2-1047", "code_kind": "pickup"])
+        #expect(VerificationCode.Kind(userInfoValue: p.userInfo[NotificationUserInfoKey.codeKind]) == .pickup)
+
+        let apple = try sms(smsPlain(peer: "Apple", body: "Your Apple Account code is: 123456"))
+        let a = try #require(PushNotificationContent.make(userInfo: apple, key: Self.key) { _ in nil })
+        #expect(a.userInfo[NotificationUserInfoKey.code] == "123456")
+        #expect(VerificationCode.Kind(userInfoValue: a.userInfo[NotificationUserInfoKey.codeKind]) == .verification)
+
+        let plain = try sms(smsPlain(peer: "+8613800138000", body: "周末回来吗？"))
+        #expect(PushNotificationContent.make(userInfo: plain, key: Self.key) { _ in nil }?.userInfo
+            == ["peer": "+8613800138000"])
+        // 认不出的种类按验证码处理（复制时会设过期）。
+        #expect(VerificationCode.Kind(userInfoValue: nil) == .verification)
+        #expect(VerificationCode.Kind(userInfoValue: "x") == .verification)
+    }
+
+    @Test("未接来电：有号码才能回拨，隐藏号码不设类别；不写码")
+    func missedCallCategory() throws {
+        let mobile = try #require(PushNotificationContent.make(
+            userInfo: try missed(callPlain(peer: "+8613800138000")), key: Self.key) { _ in nil })
+        #expect(mobile.category == .callBack)
+        #expect(mobile.userInfo == ["peer": "+8613800138000"])
+        let hidden = try #require(PushNotificationContent.make(
+            userInfo: try missed(callPlain(peer: "")), key: Self.key) { _ in nil })
+        #expect(hidden.category == nil)
+        // 来电号码不会是字母串，但万一是也不能回拨。
+        #expect(NotificationCategory.missedCall(peer: Peer("Apple")) == nil)
+    }
+
+    @Test("每个类别的操作按钮：复制在前、回复在后；标识稳定（存在已送达的通知里）")
+    func categoryActions() {
+        #expect(NotificationCategory.reply.actions == [.reply])
+        #expect(NotificationCategory.copyCodeAndReply.actions == [.copyCode, .reply])
+        #expect(NotificationCategory.copyCode.actions == [.copyCode])
+        #expect(NotificationCategory.callBack.actions == [.callBack])
+        #expect(NotificationCategory.allCases.map(\.rawValue)
+            == ["simlink.sms.reply", "simlink.sms.code-reply", "simlink.sms.code", "simlink.call.missed"])
+        #expect(NotificationActionID.allCases.map(\.rawValue)
+            == ["simlink.reply", "simlink.copy-code", "simlink.call-back"])
+    }
+
+    @Test("操作按钮的字")
+    func actionTitles() {
+        #expect(NotificationActionID.reply.title() == "回复")
+        #expect(NotificationActionID.copyCode.title() == "复制验证码")
+        #expect(NotificationActionID.callBack.title() == "回拨")
+        #expect(NotificationActionID.replyPlaceholder() == "短信")
+        #expect(NotificationActionID.replySendButton() == "发送")
     }
 
     // MARK: - 失败时返回 nil（扩展保留占位文案）

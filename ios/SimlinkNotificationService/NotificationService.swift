@@ -6,7 +6,7 @@ import UserNotifications
 import os
 
 /// 新短信、未接来电推送的通知服务扩展（docs/api.md 5.2–5.4）：解密 `enc`，把占位文案换成发件人和正文，
-/// 验证码放进副标题，号码换成联系人姓名。
+/// 验证码放进副标题，号码换成联系人姓名，按内容设通知类别（回复、复制验证码、回拨）。
 ///
 /// 任何一步失败都原样交出服务端给的占位文案。日志里不出现正文、号码、密钥。
 /// 扩展进程内存上限很低，只链 `SimlinkCore`，不碰本地库。
@@ -78,6 +78,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension {
         mutable.subtitle = content.subtitle
         mutable.body = content.body
         mutable.threadIdentifier = content.threadIdentifier
+        // 服务端负载里不带 category：能不能回、有没有码要解密后才知道。
+        if let category = content.category { mutable.categoryIdentifier = category.rawValue }
         var userInfo = mutable.userInfo
         for (key, value) in content.userInfo { userInfo[key] = value }
         mutable.userInfo = userInfo

@@ -12,6 +12,11 @@ nonisolated enum AppLog {
     static let audio = Logger(subsystem: subsystem, category: "audio")
 }
 
+/// app 自己的文案（`Resources/Localizable.xcstrings`，key 是中文原文），按 `AppLanguage` 显式取，同包里的 `localized`。
+nonisolated func localized(_ key: String.LocalizationValue, in language: AppLanguage = .current) -> String {
+    language.string(key, bundle: .main)
+}
+
 /// 把各种错误翻成给人看的中文。
 nonisolated enum ErrorText {
     static func describe(_ error: any Error) -> String {

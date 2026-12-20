@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private(set) var callKit: CallKitCallUI?
     private var voip: VoIPPushRegistrar?
     private var notifications: NotificationCoordinator?
+    private var replier: NotificationReplier?
     private var observers: [any NSObjectProtocol] = []
 
     private static let log = Logger(subsystem: AppLog.subsystem, category: "launch")
@@ -26,7 +27,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard !CallUIMode.isTestHost else { return true }
 
         let notifications = NotificationCoordinator(push: push)
-        notifications.onOpen = { [weak self] destination in self?.openNotification(destination) }
+        notifications.onResponse = { [weak self] action in await self?.handleNotificationResponse(action) }
+        replier = NotificationReplier(
+            target: { [weak self] in self?.replyTarget ?? .notPaired }, poster: SystemNotificationPoster())
         notifications.isEventStreamConnected = { [weak self] in self?.app.session?.connectionState == .connected }
         push.onRequestNotificationPermission = { [weak notifications] in notifications?.requestPermission() }
         notifications.install()
@@ -111,6 +114,36 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             notifications?.clearBadgeAndDelivered()
         case .notPaired:
             voip?.setEnabled(false)
+        }
+    }
+
+    private func handleNotificationResponse(_ action: NotificationResponseAction) async {
+        switch action {
+        case .open(let destination):
+            openNotification(destination)
+        case .reply(let request):
+            await replier?.reply(request)
+        case .copyCode(let code, let kind):
+            // 和 app 内的验证码胶囊一样：验证码只在本机、过一会儿清掉，取件码要留着用。
+            switch kind {
+            case .verification: Clipboard.copySensitive(code)
+            case .pickup: Clipboard.copy(code)
+            }
+        case .callBack(let peer):
+            // 和从系统"最近通话"回拨同一个入口：未配对时提示，前置检查照样只提示、可坚持。
+            app.navigation.selectedTab = .calls
+            app.handleStartCall(number: peer)
+        case .none:
+            break
+        }
+    }
+
+    /// 收到通知上的回复时，有没有能用的会话。解除配对进行中按未配对处理（同 VoIP 推送）。
+    private var replyTarget: NotificationReplier.Target {
+        switch app.voipPushReadiness {
+        case .ready: app.session.map { .session($0) } ?? .notPaired
+        case .notPaired: .notPaired
+        case .unavailable: .unavailable
         }
     }
 
