@@ -108,6 +108,28 @@ struct CallManagerIntegrationTests {
         await waitUntil("对方忙") { manager.current?.phase == .ended(.remoteBusy) }
     }
 
+    @Test("去电在通道握手期间取消：之后握手完成也不会发出 dial，不再重连")
+    func outgoingCancelledDuringHandshake() async throws {
+        let h = ChannelHarness(collectEvents: false)
+        let manager = Self.manager(h, ui: RecordingCallUI())
+        let session = try manager.startOutgoing(to: H.number)
+        let home = await h.home(0)
+        await home.openHoldingHandshake()
+
+        manager.hangUp()
+        #expect(manager.current?.phase == .ended(.cancelled))
+        await waitUntil("通道关掉") { home.socket.isClosed }
+
+        // home 这时才回握手应答：连接已经关了，app 收不到，也就不会发 dial。
+        try home.finishHandshake()
+        await h.settle()
+        #expect(!home.controlTypes.contains("dial"))
+        h.advance(by: .seconds(30))
+        await h.settle()
+        #expect(h.factory.sockets.count == 1, "取消之后不再重连")
+        #expect(h.link(session.id) == nil)
+    }
+
     private static func manager(_ h: ChannelHarness, ui: RecordingCallUI) -> CallManager {
         CallManager(
             client: h.fallback, events: SilentEventSource(), transport: h.transport, systemUI: ui,

@@ -86,15 +86,22 @@ struct WireEvent: Decodable {
 /// `POST /v1/calls/{id}/ready` 的响应。
 struct WireCallReady: Decodable {
     var state: String
-    var result: CallRecord.Result?
+    var result: String?
 
     var response: CallReadyResponse {
-        get throws {
-            switch state {
-            case "ringing": return .ringing
-            case "ended": return .ended(result)
-            default: throw GatewayError.decoding("未知的 ready 状态：\(state)")
-            }
+        switch state {
+        case "ringing":
+            return .ringing
+        case "ended":
+            // 另一台设备接了时网关回 `answered_elsewhere`（通道消息里的取值，api.md 6.1 要点 7），
+            // 通话记录里那是 `answered`；按记录的说法交给 `CallManager`，它对没接通的来电翻成"已在别处处理"。
+            guard let result else { return .ended(nil) }
+            if result == "answered_elsewhere" { return .ended(.answered) }
+            return .ended(CallRecord.Result(rawValue: result) ?? .failed)
+        default:
+            // 持有这通的设备接听之后网关回 `active`；以后的网关可能还有别的阶段。只要不是 ended，这通就还在，
+            // 不能当成解码失败（那会让 app 把正在通话的电话按失败结束）。
+            return .inProgress
         }
     }
 }

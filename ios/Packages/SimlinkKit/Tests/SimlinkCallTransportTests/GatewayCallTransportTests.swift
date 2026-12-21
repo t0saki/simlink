@@ -403,6 +403,135 @@ struct GatewayCallTransportTests {
         #expect(attach["call_id"] as? String == id)
     }
 
+    @Test("接通后一帧音频都没有（通道本身通着）：3 秒后重连，最多 2 次；之后不再等第一帧，连接照常挂着，通话不结束、能挂断")
+    func noAudioAfterActive() async throws {
+        let h = ChannelHarness()
+        let id = H.incomingID
+        try await h.transport.register()
+        let home = try await h.ringingIncoming(id)
+        try await h.transport.answer(callID: id)
+        home.state("active", callID: id)
+        await h.waitForEvent(.connected(callID: id))
+        h.advance(by: .milliseconds(2_999))
+        #expect(!home.socket.isClosed)
+        h.advance(by: .milliseconds(1))
+        #expect(home.socket.isClosed, "第 1 次重连")
+
+        // 接回后 home 照样报 active，还是没有音频。
+        let home2 = await h.home(1)
+        try await home2.accept()
+        #expect(home2.controls.first?["t"] as? String == "attach")
+        home2.state("active", callID: id)
+        h.drain(id)
+        h.advance(by: .seconds(3))
+        #expect(home2.socket.isClosed, "第 2 次重连")
+
+        // 次数用完：这条连接上等满 3 秒也不断，home 再报一次 active 也不重新等第一帧。
+        let home3 = await h.home(2)
+        try await home3.accept()
+        home3.state("active", callID: id)
+        h.drain(id)
+        h.advance(by: .seconds(3))
+        #expect(!home3.socket.isClosed)
+        home3.state("active", callID: id)
+        h.drain(id)
+        h.advance(by: .seconds(10))
+        h.drain(id)
+        #expect(!home3.socket.isClosed, "没有声音也不结束、不再重连")
+        await h.settle()
+        #expect(h.factory.sockets.count == 3)
+        #expect(!h.callEvents.contains { if case .ended = $0 { true } else { false } }, "不因没有声音结束通话")
+        #expect(h.transport.registrationState == .registered)
+
+        // 通话还在，用户能照常挂断：hangup 走通道告诉 home。
+        try await h.transport.end(callID: id, reason: .normal)
+        let hangup = try #require(home3.controls.last)
+        #expect(hangup["t"] as? String == "hangup")
+        #expect(hangup["reason"] as? String == "normal")
+        home3.state("ended", callID: id, result: "answered")
+        await waitUntil("link 收尾") { h.link(id) == nil }
+        #expect(h.fallback.hungUpIDs.isEmpty)
+    }
+
+    @Test("收到任何一帧音频：等第一帧的重连次数清零、规则重新生效")
+    func silentReconnectCountResetsOnAudio() async throws {
+        let h = ChannelHarness()
+        let id = H.incomingID
+        let home = try await h.ringingIncoming(id)
+        try await h.transport.answer(callID: id)
+        home.state("active", callID: id)
+        await h.waitForEvent(.connected(callID: id))
+        h.advance(by: .seconds(3))
+        #expect(home.socket.isClosed)
+        let home2 = await h.home(1)
+        try await home2.accept()
+        home2.state("active", callID: id)
+        h.drain(id)
+        h.advance(by: .seconds(3))
+        #expect(home2.socket.isClosed)
+
+        // 第 3 条连接：次数已用完，等满 3 秒也不断；之后来了一帧音频，再按原来的 600 ms 规则断流重连。
+        let home3 = await h.home(2)
+        try await home3.accept()
+        home3.state("active", callID: id)
+        h.drain(id)
+        h.advance(by: .seconds(3))
+        #expect(!home3.socket.isClosed)
+        home3.sendAudio(seq: 0)
+        h.drain(id)
+        h.advance(by: .milliseconds(600))
+        #expect(home3.socket.isClosed)
+
+        // 收到过音频，又能重连 2 次；第 6 条连接又用完了，挂着。
+        for index in 3...5 {
+            let peer = await h.home(index)
+            try await peer.accept()
+            peer.state("active", callID: id)
+            h.drain(id)
+            h.advance(by: .seconds(3))
+            #expect(peer.socket.isClosed == (index < 5), "第 \(index + 1) 条连接")
+        }
+        await h.settle()
+        #expect(!h.callEvents.contains { if case .ended = $0 { true } else { false } })
+        #expect(h.factory.sockets.count == 6)
+    }
+
+    @Test("通话结束时的音频统计：音频会话中途失效（引擎自己的统计清零）前后的都算上")
+    func callAudioStatsSpanEngineRestarts() async throws {
+        let h = ChannelHarness()
+        let id = H.incomingID
+        let home = try await h.ringingIncoming(id)
+        try await h.transport.answer(callID: id)
+        home.state("active", callID: id)
+        h.transport.audioSessionDidChange(isActive: true)
+        h.drain(id)
+        let link = try #require(h.link(id))
+        for seq in 0..<5 {
+            home.sendAudio(seq: UInt32(seq))
+            h.tickEngine(frames: 1, callID: id)
+        }
+        let firstSent = h.engine.stats.uplink.framesSent
+        #expect(firstSent > 0)
+
+        h.transport.audioSessionDidChange(isActive: false)
+        h.drain(id)
+        #expect(h.engine.stats.playout.receivedFrames == 0, "引擎停下时清零自己的统计")
+        h.transport.audioSessionDidChange(isActive: true)
+        h.drain(id)
+        for seq in 5..<8 {
+            home.sendAudio(seq: UInt32(seq))
+            h.tickEngine(frames: 1, callID: id)
+        }
+        let secondSent = h.engine.stats.uplink.framesSent
+
+        try await h.transport.end(callID: id, reason: .normal)
+        link.drain()
+        let stats = link.accumulatedAudioStats()
+        #expect(stats.playout.receivedFrames == 8)
+        #expect(stats.uplink.framesSent == firstSent + secondSent)
+        #expect(stats.playout.lostFrames == 0)
+    }
+
     // MARK: - 音频
 
     @Test("音频两个方向：下行进抖动缓冲（激活前也收），上行每条连接 seq 从 0 起；密封帧长度")

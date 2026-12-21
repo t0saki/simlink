@@ -103,15 +103,33 @@ public actor MessageService {
         return resent
     }
 
+    /// 自动续传的期限：网关只承诺记住 client_id 至少 7 天（docs/api.md 3.4）。排队比这更久的发件用原 clientID
+    /// 再提交，网关可能已经不认得它、当成新消息再发一次，所以不自动续传。
+    static let resubmitWindow: Int64 = 7 * 24 * 3600 * 1000
+
     /// 启动时调用：把上次没等到结果就被杀掉的发件用原 clientID 再提交一次（幂等，安全）。
     /// 等这些提交都有了结果才返回。
+    ///
+    /// 排队超过 `resubmitWindow` 的不再自动提交：标为失败，提示"可能已经发出"，由用户决定要不要重发。
     public func resumeInterruptedSends() async {
-        let pending: [Message]
+        var pending: [Message]
         do {
             pending = try await database.interruptedLocalMessages()
         } catch {
             Log.outbox.error("load interrupted sends failed: \(String(describing: error), privacy: .public)")
             return
+        }
+        let cutoff = nowMillis - Self.resubmitWindow
+        let expired = pending.filter { $0.timestamp < cutoff && $0.clientID.map { inFlight[$0] == nil } ?? false }
+        if !expired.isEmpty {
+            Log.outbox.info("not resuming \(expired.count, privacy: .public) sends queued too long ago")
+            for message in expired {
+                // 等库的间隙里用户可能已经手动重发了它：那次提交为准。
+                guard let clientID = message.clientID, inFlight[clientID] == nil else { continue }
+                _ = try? await database.failLocalMessage(clientID: clientID, reason: Self.queuedTooLongReason())
+            }
+            let expiredIDs = Set(expired.map(\.id))
+            pending.removeAll { expiredIDs.contains($0.id) }
         }
         if !pending.isEmpty {
             Log.outbox.info("resuming \(pending.count, privacy: .public) interrupted sends")
@@ -204,6 +222,11 @@ public actor MessageService {
         case .decoding: return localized("网关的响应无法识别", in: language)
         case .cursorExpired: return localized("发送失败，请稍后重试", in: language)
         }
+    }
+
+    /// 排队太久、不再自动续传的发件写进 `Message.error` 的原因。
+    static func queuedTooLongReason(in language: AppLanguage = .current) -> String {
+        localized("排队太久，可能已经发出；需要的话请重发", in: language)
     }
 
     // MARK: - 其他写操作

@@ -40,6 +40,8 @@ public enum CallReadyResponse: Hashable, Sendable {
     case ringing
     /// 对方已经挂断或通话已被处理。
     case ended(CallRecord.Result?)
+    /// 这通还在，但已经过了振铃：本机接听后网关回 `active`。不认识的、不是 `ended` 的阶段（以后的网关）也归到这里。
+    case inProgress
 }
 
 public enum GatewayError: Error, Hashable, Sendable {

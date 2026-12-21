@@ -211,6 +211,7 @@ public final class CallManager {
         }
 
         do {
+            s.startCallRequested = true
             try await transport.startCall(to: number, callID: callID)
         } catch {
             finish(s, .failed(readableDescription(of: error)))
@@ -335,8 +336,9 @@ public final class CallManager {
     /// 向系统报告来电；成功后界面才能看到，并开始注册、callReady。
     private func present(_ s: CallState) async -> IncomingCallOutcome {
         let callID = s.session.id
+        let reportedPeer = s.session.peer
         do {
-            try await systemUI.reportIncoming(callID: callID, peer: s.session.peer)
+            try await systemUI.reportIncoming(callID: callID, peer: reportedPeer)
         } catch SystemCallUIError.filteredSilently {
             // 勿扰、专注模式：用户没看到来电，不能记成拒接。用 hangup 让服务端记未接、照常发未接来电通知（3.8）。
             CallsLog.manager.info("来电被系统静默过滤 \(shortID(callID), privacy: .public)，按未接结束")
@@ -367,6 +369,10 @@ public final class CallManager {
 
         s.isPresented = true
         publish()
+        // 报告期间补到了号码（那时还没显示，`fillPeerIfUnknown` 不通知系统）：现在补给系统界面。
+        if let peer = s.session.peer, peer != reportedPeer {
+            systemUI.reportPeerUpdated(callID: callID, peer: peer)
+        }
         CallsLog.manager.info("来电 \(shortID(callID), privacy: .public) 已报告")
         s.setupTask = Task { await self.runIncomingSetup(s) }
         return .reported
@@ -405,12 +411,19 @@ public final class CallManager {
                 // 服务端已经没有这通（重启丢了，或已结束）：按已结束处理，不算失败。
                 CallsLog.manager.info("ready 时来电已不存在 \(shortID(callID), privacy: .public)")
                 finish(s, endReason(serverResult: nil, for: s.session))
+            } else if s.inviteReceived || s.session.phase != .incomingRinging {
+                // ready 和通道并行，可能迟迟才失败（重试耗尽、响应解不开）。这时通道已经对上，或者用户已经点了接听：
+                // 这个失败说明不了这通的死活，不能把可能正在通话的电话结束掉。结局交给通道（对不上时 transport
+                // 会在宽限期后报结束）；还没对上的照常等 INVITE，有超时兜底。
+                CallsLog.manager.info("ready 失败但来电已在接通，忽略 \(shortID(callID), privacy: .public)：\(readableDescription(of: error), privacy: .public)")
+                if !s.inviteReceived { s.inviteWaitTask = Task { await self.waitForInvite(s) } }
             } else {
                 finish(s, .failed(localized("无法接通来电（\(readableDescription(of: error))）")))
             }
         case .success(.ended(let result))?:
             finish(s, endReason(serverResult: result, for: s.session))
-        case .success(.ringing)?:
+        case .success(.ringing)?, .success(.inProgress)?:
+            // inProgress：本机已经接听（迟到的 ready 回了 active），或者是不认识的、没结束的阶段。都说明这通还在。
             guard !s.inviteReceived else { return }
             s.inviteWaitTask = Task { await self.waitForInvite(s) }
         }
@@ -627,8 +640,9 @@ public final class CallManager {
             }
             finish(s, .localHangUp)
         case .dialing, .remoteRinging:
-            // transport 还没接到这通时，由去电流程在请求返回后取消。
-            if s.transportHasCall { Task { await self.endTransport(callID, .normal) } }
+            // `startCall` 在途（通道还在连、在握手）时也要告诉 transport：它据此不再发出呼叫请求，
+            // 已经发出的就补一个挂断。还没调 `startCall` 的，去电流程看到已结束会自己停下。
+            if s.transportHasCall || s.startCallRequested { Task { await self.endTransport(callID, .normal) } }
             finish(s, .cancelled)
         case .active:
             Task { await self.endTransport(callID, .normal) }
@@ -901,7 +915,13 @@ public final class CallManager {
     }
 
     private func fillPeerIfUnknown(_ s: CallState, peer: PeerID) {
-        guard s.session.peer == nil else { return }
+        // 空号码也算还不知道：网关可能先报来电、后拿到号码（模块的 RING 先于 +CLIP），推送里的 `from` 就是空的，
+        // 之后的通话事件才带号码。真的隐藏号码时之后来的也是空的，保持原样。
+        switch s.session.peer {
+        case nil: break
+        case ""? where !peer.isEmpty: break
+        default: return
+        }
         s.session.peer = peer
         publish()
         if s.isPresented, s.session.isLive { systemUI.reportPeerUpdated(callID: s.session.id, peer: peer) }
@@ -1040,6 +1060,8 @@ private final class CallState {
     var incomingPrepared = false
     /// SIP 栈里有这通电话（去电已发出，或来电已接听），静音等操作才需要下发。
     var transportHasCall = false
+    /// 去电已经调了 `transport.startCall`（可能还没返回）：这时取消也要经 transport，免得它连上后照样拨出。
+    var startCallRequested = false
     /// 最近一次有迹象表明这通还活着的时间（建立、SIP 进展、服务端核对）。
     var confirmedAt = Date.distantPast
     var setupTask: Task<Void, Never>?

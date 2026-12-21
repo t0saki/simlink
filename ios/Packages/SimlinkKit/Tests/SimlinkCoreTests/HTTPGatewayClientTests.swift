@@ -174,6 +174,10 @@ struct HTTPGatewayClientTests {
         (#"{"state": "ended", "result": null}"#, .ended(nil)),
         (#"{"state": "ended"}"#, .ended(nil)),
         (#"{"state": "ended", "result": "teleported"}"#, .ended(.failed)),
+        // 另一台设备接了：通道消息里的取值，按通话记录的 answered 交出去（CallManager 翻成"已在别处处理"）。
+        (#"{"state": "ended", "result": "answered_elsewhere"}"#, .ended(.answered)),
+        // 本机已经接通后 ready 才到：网关回这通当前的阶段。
+        (#"{"state": "active"}"#, .inProgress),
     ])
     func callReady(json: String, expected: CallReadyResponse) async throws {
         let stub = HTTPStub(.json(200, json))
@@ -183,14 +187,10 @@ struct HTTPGatewayClientTests {
         #expect(r == expected)
     }
 
-    @Test func callReadyUnknownStateIsDecodingError() async throws {
+    @Test("不认识的、不是 ended 的 state（以后的网关）：当作这通还在，不是解码失败")
+    func callReadyUnknownStateIsStillAlive() async throws {
         let stub = HTTPStub(.json(200, #"{"state": "dancing"}"#))
-        await #expect {
-            _ = try await stub.client().callReady(id: "abc")
-        } throws: { error in
-            if case GatewayError.decoding = error { return true }
-            return false
-        }
+        #expect(try await stub.client().callReady(id: "abc") == .inProgress)
     }
 
     @Test func rejectCall() async throws {

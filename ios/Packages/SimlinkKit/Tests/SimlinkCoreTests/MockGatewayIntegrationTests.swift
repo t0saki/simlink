@@ -146,15 +146,29 @@ struct MockGatewayIntegrationTests {
     /// 隐藏号码会话（peer 为空串）也能标已读、删会话。
     @Test func hiddenPeerThreadOperations() async throws {
         let (client, _) = try await paired()
-        _ = try await admin("admin/sms", #"{"from":"anonymous","body":"无主叫短信"}"#)
-        let page = try await client.sync(since: SyncPage.initialCursor, limit: 500)
-        let hidden = page.events.compactMap { e -> Message? in
-            if case .messageUpsert(let m) = e.event, m.peer.isEmpty { m } else { nil }
+        let body = "无主叫短信 \(run)"
+        _ = try await admin("admin/sms", #"{"from":"anonymous","body":"\#(body)"}"#)
+        // Go 网关的 admin/sms 只是把短信交给模拟模块，入库是异步的：轮询到这条出现为止（Python mock 是同步写入的）。
+        var cursor = SyncPage.initialCursor
+        var hidden: [Message] = []
+        let deadline = ContinuousClock.now + .seconds(5)
+        while true {
+            var page: SyncPage
+            repeat {
+                page = try await client.sync(since: cursor, limit: 500)
+                cursor = page.next
+                hidden += page.events.compactMap { e -> Message? in
+                    if case .messageUpsert(let m) = e.event, m.peer.isEmpty { m } else { nil }
+                }
+            } while page.hasMore
+            if hidden.contains(where: { $0.body == body }) || ContinuousClock.now >= deadline { break }
+            try await Task.sleep(for: .milliseconds(25))
         }
+        try #require(hidden.contains { $0.body == body }, "5 秒内没同步到这条无主叫短信")
         let upTo = try #require(hidden.map(\.timestamp).max())
         try await client.markThreadRead(peer: "", upToTimestamp: upTo)
         try await client.deleteThread(peer: "", upToTimestamp: upTo)
-        let tail = try await client.sync(since: page.next, limit: 500)
+        let tail = try await client.sync(since: cursor, limit: 500)
         #expect(tail.events.contains { $0.event == .threadRead(peer: "", upToTimestamp: upTo) })
         #expect(tail.events.contains { $0.event == .threadDelete(peer: "", upToTimestamp: upTo) })
     }

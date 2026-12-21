@@ -13,6 +13,18 @@
         }
       }
     },
+    "排队太久，可能已经发出；需要的话请重发" : {
+      "comment" : "短信发送失败的原因：排队超过网关记住 client_id 的期限，不再自动续传",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queued too long; it may already have been sent. Resend if needed"
+          }
+        }
+      }
+    },
     "本地数据库出错" : {
       "comment" : "同步失败的原因",
       "extractionState" : "manual",

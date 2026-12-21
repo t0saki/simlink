@@ -16,6 +16,11 @@ struct StoreLocalizationTests {
         #expect(MessageService.failureReason(for: error, in: .english) == reason)
     }
 
+    @Test("排队太久不再自动续传的提示")
+    func queuedTooLong() {
+        #expect(MessageService.queuedTooLongReason(in: .english) == "Queued too long; it may already have been sent. Resend if needed")
+    }
+
     @Test("认识的错误码不用服务端写的 message")
     func knownCodeIgnoresServerMessage() {
         let error = GatewayError.server(status: 400, code: "too_long", message: "短信超过 1000 字")

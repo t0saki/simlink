@@ -102,10 +102,11 @@ struct MessageServiceTests {
     }
 
     @Test func resumeResubmitsInterruptedSendsWithOriginalClientID() async throws {
-        // 上次进程在提交途中被杀：库里留着一条 queued 的本地行。
-        _ = try await db.insertLocalMessage(peer: mom, body: "上次没发完", clientID: "cid-old", now: 10)
+        // 上次进程在提交途中被杀（一分钟前）：库里留着一条 queued 的本地行。
+        let minuteAgo = clock.now().millisecondsSince1970 - 60_000
+        _ = try await db.insertLocalMessage(peer: mom, body: "上次没发完", clientID: "cid-old", now: minuteAgo)
         // 已经确定失败的不自动重发。
-        _ = try await db.insertLocalMessage(peer: mom, body: "失败的", clientID: "cid-failed", now: 11)
+        _ = try await db.insertLocalMessage(peer: mom, body: "失败的", clientID: "cid-failed", now: minuteAgo + 1)
         _ = try await db.failLocalMessage(clientID: "cid-failed", reason: "x")
 
         let service = makeService()
@@ -114,6 +115,26 @@ struct MessageServiceTests {
         let messages = try await db.messages(peer: mom)
         #expect(messages.filter(\.isUnconfirmed).map(\.clientID) == ["cid-failed"])
         #expect(messages.contains { $0.clientID == "cid-old" && !$0.isUnconfirmed })
+    }
+
+    @Test("排队超过网关记住 client_id 的期限（7 天）：不自动续传，标失败并提示可能已发出；期限内的照常续传")
+    func resumeSkipsSendsQueuedTooLong() async throws {
+        let now = clock.now().millisecondsSince1970
+        let window = MessageService.resubmitWindow
+        _ = try await db.insertLocalMessage(peer: mom, body: "八天前的", clientID: "cid-stale", now: now - window - 24 * 3600 * 1000)
+        _ = try await db.insertLocalMessage(peer: mom, body: "六天前的", clientID: "cid-recent", now: now - window + 24 * 3600 * 1000)
+
+        let service = makeService()
+        await service.resumeInterruptedSends()
+        #expect(await gateway.sendCalls.map(\.clientID) == ["cid-recent"])
+        let stale = try #require(try await db.message(clientID: "cid-stale"))
+        #expect(stale.status == .failed)
+        #expect(stale.isUnconfirmed)
+        #expect(stale.error == "排队太久，可能已经发出；需要的话请重发")
+
+        // 用户看过提示后坚持重发：照常提交（不硬拦）。
+        _ = try await service.retry(messageID: stale.id)
+        #expect(await gateway.sendCalls.map(\.clientID) == ["cid-recent", "cid-stale"])
     }
 
     @Test func syncConfirmationBeatsSendResponse() async throws {

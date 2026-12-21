@@ -53,6 +53,7 @@ private struct CallPresentationModifier: ViewModifier {
     @Environment(Session.self) private var session
     @Environment(AppNavigation.self) private var navigation
     @Environment(PeerDirectory.self) private var directory
+    @Environment(\.scenePhase) private var scenePhase
 
     /// 通话窗口的持有者。窗口挂在 window scene 上，折叠/展开只会改变它的尺寸，不会重建。
     @State private var overlay = CallOverlayWindow()
@@ -62,6 +63,10 @@ private struct CallPresentationModifier: ViewModifier {
     private var showsFullScreen: Bool {
         guard let current else { return false }
         return !navigation.isCallMinimized && InAppCallScreenPolicy.showsScreen(for: current)
+    }
+
+    private var overlayDemand: OverlayDemand {
+        OverlayDemand(callScreen: showsFullScreen, alert: navigation.callStartIssue != nil)
     }
 
     private var deviceBehavior: CallDeviceBehavior {
@@ -88,6 +93,9 @@ private struct CallPresentationModifier: ViewModifier {
                     .environment(navigation)
                     .environment(directory)
             )
+            // 不依赖修饰符的执行顺序：onChange(initial:) 要是先于这里执行，那时还建不了窗口，
+            // 而需求不再变化就不会再调 update（VoIP 冷启动、锁屏接听后才打开 app）。重复调用是空操作。
+            overlay.update(overlayDemand)
         }
         .onDisappear {
             overlay.tearDown()
@@ -102,8 +110,12 @@ private struct CallPresentationModifier: ViewModifier {
             navigation.isCallMinimized = false
             navigation.isInCallKeypadShown = false
         }
-        .onChange(of: OverlayDemand(callScreen: showsFullScreen, alert: navigation.callStartIssue != nil), initial: true) { _, demand in
+        .onChange(of: overlayDemand, initial: true) { _, demand in
             overlay.update(demand)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // 回到前台时按当前需求再对一次：之前没有可用的 window scene 而没建成的窗口，这时补上。
+            if phase == .active { overlay.update(overlayDemand) }
         }
     }
 }

@@ -183,7 +183,7 @@ struct OutgoingCallTests {
         await h.until("取消") { h.transport.calls.contains(.end(session.id, .normal)) }
     }
 
-    @Test("请求还在途时挂断：返回后再取消")
+    @Test("请求还在途时挂断：立刻经 transport 取消，返回后再收一次")
     func cancelWhileStartInFlight() async throws {
         let h = Harness()
         let gate = Gate()
@@ -192,11 +192,11 @@ struct OutgoingCallTests {
         await h.until("请求在途") { gate.waiterCount == 1 }
         h.manager.hangUp()
         #expect(h.phase == .ended(.cancelled))
-        await h.settle()
-        #expect(!h.transport.calls.contains(.end(session.id, .normal)), "请求返回前不能发取消")
+        // 请求在途（通话通道还在连）时就要告诉 transport，它才能不再发出呼叫请求。
+        await h.until("立刻取消") { h.transport.calls.contains(.end(session.id, .normal)) }
         gate.open()
-        await h.until("返回后取消") { h.transport.calls.contains(.end(session.id, .normal)) }
-        #expect(h.transport.count { $0 == .end(session.id, .normal) } == 1)
+        // 请求返回后再收一次：transport 已经发出了呼叫请求的话，这一次就是补的挂断（对已结束的通话是空操作）。
+        await h.until("返回后再收一次") { h.transport.count { $0 == .end(session.id, .normal) } == 2 }
     }
 
     @Test("注册阶段挂断：不再发起去电")

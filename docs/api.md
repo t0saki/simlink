@@ -251,9 +251,11 @@ simlink://pair?u=<base64url(网关根地址)>&c=<配对码>&k=<base64url(home �
 }
 ```
 
-- `next`：`"<epoch>:<seq>"`，seq 是这一页最后一条的 `seq`；空页时 seq 等于请求里的 seq（`since` 为 `"0"` 时为 0）。
+- `next`：增量游标是 `"<epoch>:<seq>"`，seq 是这一页最后一条的 `seq`；空页时 seq 等于请求里的 seq。
+- 从 `"0"` 开始的全量同步分页时，中间页的 `next` 是 `"<epoch>:<seq>:<h0>"`，h0 是全量开始时服务端的最大序号。续页只返回 `seq ≤ h0` 的当前状态，不含删除事件，也不受 h0 之前的删除事件清理影响；h0 之后的删除事件被清理时续页游标失效（410，见下）。最后一页的 `next` 是增量游标 `"<epoch>:<h0>"`（空库时为 `"<epoch>:0"`）：全量期间发生的变化（新消息、修改、对已经拉到的记录的删除）都在 h0 之后，由接下来的增量同步补上；有这样的变化时最后一页的 `has_more` 为 true。
+- 游标对 app 是不透明字符串，app 不解析，只原样带回。上面的三段形式是 Go 网关实现多页全量同步的方式；保留全部删除事件、从不清理的实现（比如 Python mock）可以从头到尾只用两段游标，同样合规。
 - `has_more`：后面还有，app 会立刻接着拉。
-- **410 `cursor_expired`**：以下任一情况——`since` 不是 `"0"` 也不是服务端认得的格式；epoch 与服务端当前的不符（服务端重置过）；seq 大于服务端当前最大序号；seq 早于服务端保留的最早变更（做了压缩/清理）。app 收到后清空本地库，从 `"0"` 全量同步。
+- **410 `cursor_expired`**：以下任一情况——`since` 不是 `"0"` 也不是服务端认得的格式；epoch 与服务端当前的不符（服务端重置过）；seq 大于服务端当前最大序号；增量游标的 seq 早于服务端保留的最早变更（做了压缩/清理）；全量续页游标的 h0 之后有删除事件已被清理。app 收到后清空本地库，从 `"0"` 全量同步。
 - **为什么要 epoch**：只用 seq 的话，服务端重置后序号从 0 重新涨，等它涨过 app 手里的旧游标，旧游标就又"合法"了：服务端只返回 seq 更大的部分，重置后的前几条变更被静默漏掉，app 和服务端从此对不上，也没有任何报错。带上 epoch 后，重置之后的第一次同步必然 410，app 全量重来。
 - 服务端**可以压缩**历史：同一条消息的多次 upsert 只保留最后一次、被删除的消息只留 delete。所以 `seq` 可以有空洞，app 不假设连续。
 - 首次全量同步时服务端应只返回"当前状态"（压缩后），不必回放全部历史。
@@ -283,7 +285,7 @@ simlink://pair?u=<base64url(网关根地址)>&c=<配对码>&k=<base64url(home �
 
 - **`client_id` 是幂等键**（app 生成的 UUID）。同一个 `client_id` 再次提交时，不管 `to`/`body` 是什么，都不再发送，直接返回原来那条消息（200）。服务端至少保留 7 天的 `client_id` 映射。链路慢的时候 app 会因为超时重试，这一条是防止重复发出短信的唯一保证。
 - 发送是异步的：响应时状态是 `queued`，之后通过 `message.upsert` 依次变为 `sending` → `sent`（→ `delivered`，有回执时）或 `failed`（`error` 填可读原因）。
-- 网关重启时还没发完的短信**不会自动重发**（宁可让用户手动重试，也不能重复发出）：停在 `sending` 的标为 `failed`，原因写明可能已经发出；还在 `queued` 的标为 `failed`，原因写明没有发出。
+- 网关重启时还没发完的短信**不会自动重发**（宁可让用户手动重试，也不能重复发出）：停在 `sending` 的标为 `failed`，原因写明可能已经发出；还在 `queued` 的标为 `failed`，原因写明没有发出。发送途中出错也一样不重发，`failed` 的原因按进展写：某一段已交给模块、还没等到结果模块就断开或超时，写明可能已经发出；长短信前面几段已发出、后面一段失败，写明只发出了一部分；一段都没交出去，写明没有发出或被拒。
 - 长短信由服务端/模块拆分，app 看到的始终是一条。
 - 错误：400 `too_long`、400 `bad_request`（号码不合法）、503 `modem_offline`（模块离线时**不入队**，直接拒绝，让用户知道发不出去）、429 `rate_limited`。
 - **合法的收件号码**：`to` 按 1.3 规范化之后，必须是 `+` 加 4–15 位数字（首位非 0，即 E.164：大陆手机、固话、国际号码），或 3–20 位纯数字（服务短号、短信通道号）。空串、字母发件人、含其他字符的一律 400 `bad_request`。app 只拦没有号码可发的（字母发件人、隐藏号码，见 `Peer.hasDialableNumber`），看起来是固话的只提示、照发；服务端只负责挡住明显不是号码的输入。校验在 `client_id` 幂等判断之后：已存在的 `client_id` 照旧返回原消息。
@@ -334,7 +336,7 @@ app 把不认识的 `result` 当作 `failed`。
 | 接口 | 响应 | 说明 |
 |---|---|---|
 | `GET /v1/calls/{id}` | 通话记录 | 404 `not_found` |
-| `POST /v1/calls/{id}/ready` | `{"state":"ringing"}` 或 `{"state":"ended","result":"missed"}` | 见 6.1。只回答"这通是否还在"，**不触发任何呼叫动作**（transport.md 6.5）。404 时 app 按"已结束"处理 |
+| `POST /v1/calls/{id}/ready` | `{"state":"ringing"}`、`{"state":"active"}` 或 `{"state":"ended","result":"missed"}` | 见 6.1。只回答"这通是否还在"，**不触发任何呼叫动作**（transport.md 6.5）。404 时 app 按"已结束"处理 |
 | `POST /v1/calls/{id}/reject` | 204 | 拒接来电，用在通话通道还没连上或连不上时；通道已连上时 app 发 `hangup` `decline`（transport.md 6.2），效果相同。**幂等**：已结束的通话也返回 204 |
 | `POST /v1/calls/{id}/hangup` | 204 | 让网关结束这通，**不管处在哪个阶段**（振铃、已接通、去电未接通）。**幂等**：不存在或已结束也返回 204。见下 |
 
@@ -593,9 +595,11 @@ enc      = yv66vvrO263eyviI8YHUT94WKjl8K3/kTiixBy8M4HO9dg4NbOUkU10J9Roa9STTRz3a1
    - **PushKit 适配器（已实现）**：用带 `metadata` 的新回调。`mustReport` 为 YES 时，不论负载能否解析、是否已配对、凭据是否读得出（重启后未解锁）、是否重复、是否已有通话，都在回调里**同步**向 CallKit 报告一通（"预报告"），再交给 `CallManager.reportIncoming(…, mustReport:)`，由它经 `SystemCallUI` 认领；返回 `duplicate` / `rejectedBusy` 时认领不了的预报告立刻结束；事件流先到、正在核对本地通话时推送才到的，核对完转成忙线时由 `CallManager` 经 `SystemCallUI.releaseIncoming` 收掉预报告。处理不了的（未配对、负载坏）报告后立刻结束；凭据读不出时按未接报告，"最近通话"里能看到来电号码。为 NO 时按 `CallManager` 的判断决定报不报。决策是 `SimlinkCalls` 里不依赖系统框架的 `VoIPPushTriage`，有单元测试。
    - **是否晚到（已实现）**：事件流的 `call` 事件不补发旧事件，到了就是当前的，app **不判断过期**。推送和对账（6.2 最后一行）来的来电才判断：`start_ts` 距"服务端现在"超过 60 秒算过期。"服务端现在" = 本机时间 + 时钟偏差，偏差由 app 在启动、回前台、事件流重连时调 `GET /v1/status`，按 `server_ts −（发请求时刻与收到响应时刻的中点）` 估算。还没估算出偏差时，对账用放宽的 5 分钟窗口（宁可多响一下再由 `ready` 发现已结束，也不能把真来电清掉）。网关仍应开 NTP。
 3. **`POST /v1/calls/{id}/ready`**：app 被唤醒后立刻调用，不必等通话通道连上，作用是尽早知道这通是否还在。它**不触发任何呼叫动作**（transport.md 6.5），重复调用只是重复查询。
-   - 通话还在振铃：返回 `{"state":"ringing"}`。
-   - 通话已结束：返回 `{"state":"ended","result":"missed"}`（或其他结果），app 结束 CallKit 那通。
+   - 通话还在振铃：返回 `{"state":"ringing"}`。这台设备点了接听、模块还没接通时也是 `ringing`。
+   - 这台设备已经接通（ready 迟到了，比如第一次请求超时后的重试）：返回 `{"state":"active"}`，即这通当前的阶段。app 把 `ringing` 和 `ended` 以外的任何 `state` 都当作"还在"，不结束通话。
+   - 通话已结束：返回 `{"state":"ended","result":"missed"}`（或其他结果），app 结束 CallKit 那通。另一台设备已经接听（或正在接听）时，对这台设备返回 `{"state":"ended","result":"answered_elsewhere"}`（同要点 7），app 按"在别处接听"结束。
    - `call_id` 不存在（服务端重启丢了）：404，app 按已结束（未接）处理，不重试。409 `call_ended` 同样处理。
+   - 其他失败（重试几次仍不通、响应解不开）：还在振铃、通道也没对上时 app 按失败结束；通道已经对上或用户已经点了接听时只记日志，这通的结局以通道为准。
    - `attach` 的应答给出同样的信息（还在振铃回 `state` `ringing`，已结束回 `state` `ended` 带 `result`，查不到回 `error` `not_found`，transport.md 6.2）。`ready` 和 `attach` 哪个先说已结束或查不到，就按它结束。
    - 返回 ringing 后通道还没对上时，app 最多等 15 秒拿到 `attach` 的应答，期间每 3 秒查一次 `GET /v1/calls/{id}` 兜底（事件流可能断了）：查到已结束就按结果结束，查到 404 按未接结束，超时按失败结束。
    - 发出 `answer`（mock 里是 `/mock/sip/calls/{id}/answer`）后收到 `state` `ended`（`result` 为 `missed`）或 `error` `call_ended` / `not_found`（mock 里是 409 `call_ended` 或 404）：对方在用户点接听的同时挂了，app 按未接结束，不显示"接听失败"。收到 `answered_elsewhere` 见要点 7。其他错误（通道在 `active` 之前断了又接不回、超时）按失败结束，并补调 `POST /v1/calls/{id}/hangup`（3.8），免得服务端其实已接通、对方听到一路静音。

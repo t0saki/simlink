@@ -75,7 +75,7 @@ public struct HTTPGatewayClient: GatewayClient, MockSIPSignaling {
 
     public func callReady(id: String) async throws -> CallReadyResponse {
         let wire: WireCallReady = try await http.sendJSON("POST", ["v1", "calls", id, "ready"])
-        return try wire.response
+        return wire.response
     }
 
     public func rejectCall(id: String) async throws {

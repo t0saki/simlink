@@ -20,6 +20,13 @@ public struct CallChannelTiming: Sendable, Equatable {
     public var livenessTimeout: Duration
     /// 通话中多久收不到音频帧就判定路径已死（6.4），不等 TCP 自己发现。
     public var audioGapTimeout: Duration
+    /// 通话中（接通时、每次接回后）这条连接上多久一帧音频都没收到，就按断流处理、重连。
+    /// `audioGapTimeout` 从第一帧算起，一帧都没有时靠这个。下行帧来自模块（home 只转发模块读出来的 PCM，
+    /// 不补帧），模块是不是一直出帧只在一通去电上测过（modem-notes.md），所以这里取得宽松些，次数也有限。
+    public var firstAudioTimeout: Duration
+    /// 每通电话最多因为"等不到第一帧"重连几次。用完后不再等第一帧，连接照常挂着（通话不因没声音结束）；
+    /// 收到任何一帧音频后次数清零、规则重新生效。
+    public var silentReconnectLimit: Int
     /// 重连前的等待，第 n 次用第 n 个（超出用最后一个）。第一次立即重连。
     public var reconnectBackoff: [Duration]
     /// 发出 `hangup` 之后最多等 home 关闭通道多久，再自己关。
@@ -32,6 +39,8 @@ public struct CallChannelTiming: Sendable, Equatable {
         pingInterval: Duration = .seconds(5),
         livenessTimeout: Duration = .seconds(15),
         audioGapTimeout: Duration = .milliseconds(600),
+        firstAudioTimeout: Duration = .seconds(3),
+        silentReconnectLimit: Int = 2,
         reconnectBackoff: [Duration] = [.zero, .milliseconds(250), .milliseconds(500), .seconds(1), .seconds(2)],
         hangupLinger: Duration = .seconds(1)
     ) {
@@ -41,6 +50,8 @@ public struct CallChannelTiming: Sendable, Equatable {
         self.pingInterval = pingInterval
         self.livenessTimeout = livenessTimeout
         self.audioGapTimeout = audioGapTimeout
+        self.firstAudioTimeout = firstAudioTimeout
+        self.silentReconnectLimit = max(0, silentReconnectLimit)
         self.reconnectBackoff = reconnectBackoff.isEmpty ? [.zero] : reconnectBackoff
         self.hangupLinger = hangupLinger
     }
@@ -154,6 +165,12 @@ final class CallLink: @unchecked Sendable {
     private var lastAudioSent: UInt64?
     /// 通话中、这条连接上已经收到过音频：从这时起 600 ms 没有音频帧就判死。
     private var audioWatchArmed = false
+    /// 这条连接上 home 报了 `active`、还没收到第一帧音频：从这时起等 `firstAudioTimeout`。
+    private var awaitingFirstAudioSince: UInt64?
+    /// 因为等不到第一帧已经重连了几次。收到音频清零。
+    private var silentReconnects = 0
+    /// 重连次数用完、最后一次也没等到第一帧：之后不再等第一帧（和只有 600 ms 规则时一样挂着）。收到音频后恢复。
+    private var firstAudioWatchOff = false
 
     private var connectTimer: (any CallTimerToken)?
     private var reconnectTimer: (any CallTimerToken)?
@@ -165,6 +182,9 @@ final class CallLink: @unchecked Sendable {
     // MARK: 以下只在 `engineQueue` 上访问
 
     private var engineDiscarded = false
+    /// 这通电话到目前为止的音频统计。引擎的 `stop()` 会把它自己的统计清零（音频会话中途失效再激活时也会停一次），
+    /// 所以每次停之前把那一段的统计加进来，通话结束时记一行日志。
+    private var callAudioStats = VoiceEngineStats()
 
     init(
         callID: String,
@@ -310,6 +330,7 @@ final class CallLink: @unchecked Sendable {
                     log.error("音频引擎启动失败 \(self.shortID, privacy: .public)：\(String(describing: error), privacy: .public)")
                 }
             } else {
+                collectEngineStats()
                 engine.stop()
             }
         }
@@ -449,6 +470,7 @@ final class CallLink: @unchecked Sendable {
         lastAudioReceived = nil
         lastAudioSent = nil
         audioWatchArmed = false
+        awaitingFirstAudioSince = nil
         phase = .awaitingReply
         let hello: any Encodable
         switch role {
@@ -532,6 +554,9 @@ final class CallLink: @unchecked Sendable {
                 log.info("接通 \(self.shortID, privacy: .public)")
                 emitTransport(.connected(callID: callID))
             }
+            if !audioWatchArmed, !firstAudioWatchOff, awaitingFirstAudioSince == nil {
+                awaitingFirstAudioSince = scheduler.now()
+            }
             armWatchdog()
         case .ended:
             log.info("home 报告结束 \(self.shortID, privacy: .public)：\(message.result ?? "-", privacy: .public)")
@@ -565,6 +590,9 @@ final class CallLink: @unchecked Sendable {
         engine.enqueueFarEnd(seq: engineSeq, muLaw: payload)
         if homeState == .active, !audioWatchArmed {
             audioWatchArmed = true
+            awaitingFirstAudioSince = nil
+            silentReconnects = 0
+            firstAudioWatchOff = false
             armWatchdog()
         }
     }
@@ -661,8 +689,14 @@ final class CallLink: @unchecked Sendable {
     }
 
     private var audioDeadline: UInt64? {
-        guard audioWatchArmed, homeState == .active, let last = lastAudioReceived else { return nil }
-        return last &+ UInt64(timing.audioGapTimeout.nanosecondsClamped)
+        guard homeState == .active else { return nil }
+        if audioWatchArmed, let last = lastAudioReceived {
+            return last &+ UInt64(timing.audioGapTimeout.nanosecondsClamped)
+        }
+        if let since = awaitingFirstAudioSince {
+            return since &+ UInt64(timing.firstAudioTimeout.nanosecondsClamped)
+        }
+        return nil
     }
 
     private func watchdogDue() {
@@ -673,8 +707,21 @@ final class CallLink: @unchecked Sendable {
             return
         }
         if let audioDeadline, now >= audioDeadline {
-            connectionLost("通话中 \(timing.audioGapTimeout) 没有音频")
-            return
+            if audioWatchArmed {
+                connectionLost("通话中 \(timing.audioGapTimeout) 没有音频")
+                return
+            }
+            // 通道通着（探活照常），但接通 / 接回之后一帧音频都没有：可能是这条路径坏了，重连几次。
+            // 也可能是模块这时就是不出下行 PCM（来电、通话中暂停都没在真模块上测过）：那样重连没用，
+            // 但通话本身可能还好（对方仍听得到本机），所以次数用完就不再等第一帧，照常挂着，绝不因没声音结束通话。
+            awaitingFirstAudioSince = nil
+            if silentReconnects < timing.silentReconnectLimit {
+                silentReconnects += 1
+                connectionLost("通话中 \(timing.firstAudioTimeout) 没有收到第一帧音频（第 \(silentReconnects) 次）")
+                return
+            }
+            firstAudioWatchOff = true
+            log.error("通话通道 \(self.shortID, privacy: .public)：重连 \(self.silentReconnects, privacy: .public) 次后仍没有下行音频，不再为此重连，保持连接")
         }
         armWatchdog()
     }
@@ -809,8 +856,37 @@ final class CallLink: @unchecked Sendable {
             engineDiscarded = true
             engine.onMicFrame = nil
             engine.recordingSink = nil
+            collectEngineStats()
             engine.stop()
+            logCallAudioStats()
         }
+    }
+
+    /// 在 `engineQueue` 上、引擎停下之前调用：`stats` 只读原子量和泵的锁，不碰实时线程。
+    private func collectEngineStats() {
+        callAudioStats = callAudioStats.adding(engine.stats)
+    }
+
+    /// 通话结束时的一行音频统计（只有计数，没有号码）。音质有问题时先看这一行。
+    private func logCallAudioStats() {
+        let s = callAudioStats
+        let p = s.playout
+        let u = s.uplink
+        log.info("""
+            通话音频统计 \(self.shortID, privacy: .public)：\
+            下行 收 \(p.receivedFrames, privacy: .public) 帧，上游缺 \(p.lostFrames, privacy: .public) 帧，\
+            欠载 \(p.underruns, privacy: .public) 次，丢帧 \(p.droppedFrames, privacy: .public)（低能量 \(p.lowEnergyDrops, privacy: .public)），\
+            最高目标水位 \(p.targetDelay.wholeMilliseconds, privacy: .public) ms；\
+            上行 发 \(u.framesSent, privacy: .public) 帧（静音 \(u.mutedFrames, privacy: .public)，补静音 \(u.fillerFrames, privacy: .public)），\
+            丢麦克风样本 \(u.discardedMicSamples, privacy: .public)，重对齐 \(u.resyncs, privacy: .public) 次，\
+            输入溢出样本 \(s.micOverflowSamples, privacy: .public)；\
+            音频单元重建 \(s.rebuilds, privacy: .public) 次，最多连续失败 \(s.audioUnitFailures, privacy: .public) 次
+            """)
+    }
+
+    /// 测试用：这通电话累计的音频统计。
+    func accumulatedAudioStats() -> VoiceEngineStats {
+        engineQueue.sync { callAudioStats }
     }
 
     // MARK: - 小工具
@@ -866,4 +942,33 @@ final class CallLink: @unchecked Sendable {
         default: .server(status: 400, code: code, message: "")
         }
     }
+}
+
+extension VoiceEngineStats {
+    /// 把引擎下一段（上次停下之后到这次停下之前）的统计加进来：计数相加；目标水位取最高的，
+    /// 连续失败次数取最多的（它们不是累计量）；当前水位用最新的。
+    func adding(_ next: VoiceEngineStats) -> VoiceEngineStats {
+        var sum = self
+        sum.playout.currentDelay = next.playout.currentDelay
+        sum.playout.targetDelay = max(playout.targetDelay, next.playout.targetDelay)
+        sum.playout.underruns += next.playout.underruns
+        sum.playout.droppedFrames += next.playout.droppedFrames
+        sum.playout.lowEnergyDrops += next.playout.lowEnergyDrops
+        sum.playout.lostFrames += next.playout.lostFrames
+        sum.playout.receivedFrames += next.playout.receivedFrames
+        sum.uplink.framesSent += next.uplink.framesSent
+        sum.uplink.mutedFrames += next.uplink.mutedFrames
+        sum.uplink.fillerFrames += next.uplink.fillerFrames
+        sum.uplink.discardedMicSamples += next.uplink.discardedMicSamples
+        sum.uplink.resyncs += next.uplink.resyncs
+        sum.micOverflowSamples += next.micOverflowSamples
+        sum.rebuilds += next.rebuilds
+        sum.audioUnitFailures = max(audioUnitFailures, next.audioUnitFailures)
+        return sum
+    }
+}
+
+private extension Duration {
+    /// 整毫秒（截断），只用于日志。
+    var wholeMilliseconds: Int64 { nanosecondsClamped / 1_000_000 }
 }

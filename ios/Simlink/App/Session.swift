@@ -61,6 +61,8 @@ final class Session {
     @ObservationIgnored private var observers: [Task<Void, Never>] = []
     @ObservationIgnored private let modem = ModemAvailability()
     @ObservationIgnored private(set) var isForeground = false
+    /// 每次回到前台加一。后台收尾据此判断自己有没有过期：收尾期间回过前台的，不能再停同步、挂起数据库。
+    @ObservationIgnored private var foregroundGeneration = 0
     @ObservationIgnored private var didReportUnauthorized = false
     @ObservationIgnored private var isShutDown = false
     /// 会话自己发起的后台任务（同步、刷新、恢复发件、上报设备）。shutdown 时取消并等它们结束。
@@ -265,6 +267,7 @@ final class Session {
             return
         }
         isForeground = true
+        foregroundGeneration += 1
         // 可能刚从系统设置里改了麦克风权限回来。
         microphone.refresh()
         AppDatabase.resumeAll()
@@ -356,21 +359,44 @@ final class Session {
         }
     }
 
-    private func suspendForBackground() {
+    /// 后台收尾。
+    /// - Parameter pending: 收尾前要等它做完的同步（通话结束后拉通话记录），最多等 `pendingSyncLimit`。
+    private func suspendForBackground(after pending: Task<Void, Never>? = nil) {
         let backgroundTask = BackgroundTask(name: "simlink.suspend") {
             // 时间到了还没收尾完：直接挂起数据库，宁可让进行中的写失败也不能被系统杀。
             AppDatabase.suspendAll()
         }
         events.stop()
+        let generation = foregroundGeneration
         Task {
+            defer { backgroundTask.end() }
             await drafts.flush()
+            if let pending {
+                // 同步在系统给的后台时间里做完再停；超时就不等了，下面的 stop 会取消它，回前台时再补。
+                _ = await Self.withTimeLimit(Self.pendingSyncLimit) { await pending.value }
+            }
+            // 每过一个 await 都核对：收尾期间回过前台的话，这次收尾已经作废，不能再停同步、注销、挂起数据库。
+            // 会话已经关了（比如同步收到 401、正在清库）也一样：shutdown 自己收尾，这里再挂起数据库会让清库写不进去。
+            guard generation == foregroundGeneration, !isShutDown else { return }
             await sync.stop()
-            _ = await calls.unregisterIfIdle()
-            // 收尾期间又回到前台、来了电话、或者开始在后台做事（`performInBackground`）的话不能再挂起。
-            if !isForeground, !calls.hasLiveCall, backgroundOperations == 0 { AppDatabase.suspendAll() }
-            backgroundTask.end()
+            guard generation == foregroundGeneration, !isShutDown else {
+                // stop 在途时回到了前台：前台那次 start 可能排在 stop 前面、被它撤掉了，补一次（已在订阅时是空操作）。
+                // 只在此刻仍在前台时补；又退到后台的话，由更新的那次收尾负责停。
+                if isForeground, !isShutDown { await sync.start() }
+                return
+            }
+            let unregistered = await calls.unregisterIfIdle()
+            guard generation == foregroundGeneration, !isShutDown else {
+                if unregistered, isForeground, !isShutDown { try? await calls.ensureRegistered() }
+                return
+            }
+            // 收尾期间来了电话、或者开始在后台做事（`performInBackground`）的话不能再挂起。
+            if !isForeground, !isShutDown, !calls.hasLiveCall, backgroundOperations == 0 { AppDatabase.suspendAll() }
         }
     }
+
+    /// 后台收尾最多等通话结束后那次同步多久。系统给后台任务的时间通常有半分钟，这里远小于它；万一先到期，到期回调照样挂起数据库。
+    private static let pendingSyncLimit: Duration = .seconds(10)
 
     /// 后台时有通话变成进行中，事件流必须连着（通话记录的变化、mock 的假信令都靠它）。
     /// VoIP 推送会先叫醒事件流，但上一通刚结束、后台收尾已经停掉事件流时，
@@ -437,12 +463,13 @@ final class Session {
     private func callDidEnd(_ call: CallSession) {
         guard !isShutDown else { return }
         // 通话记录以服务端为准，结束后拉一次。
-        spawn { await $0.sync.syncNow() }
+        let synced = spawn { await $0.sync.syncNow() }
         if !isForeground, !isShutDown {
             Task {
                 // onCallEnded 与 hasLiveCall 清零在同一轮里，等一拍再判断。
                 await Task.yield()
-                if !isForeground, !calls.hasLiveCall { suspendForBackground() }
+                // 后台挂断的：先让这次同步做完（通话记录、未接角标），再停同步、挂起数据库。
+                if !isForeground, !calls.hasLiveCall { suspendForBackground(after: synced) }
             }
         }
     }

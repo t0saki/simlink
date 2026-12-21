@@ -7,7 +7,7 @@ import Foundation
 public struct VoIPCallPush: Hashable, Sendable {
     /// 小写 UUID 字符串。
     public let callID: String
-    /// 来电号码；空串表示隐藏号码。
+    /// 来电号码；空串表示隐藏号码，或者网关发推送时还没拿到号码（`CallManager` 之后用通话事件里的号码补上）。
     public let peer: PeerID
     /// 服务端记录的振铃开始时间（Unix 毫秒）。
     public let startTimestamp: Int64

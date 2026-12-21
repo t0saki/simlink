@@ -178,6 +178,23 @@ final class FakeHomePeer {
         await waitUntil("hello", sourceLocation: sourceLocation) { self.pull(); return !self.received.isEmpty }
     }
 
+    /// 密封模式下让握手停在一半：WebSocket 通了、收到 app 的握手消息 1，消息 2 先不回。用 `finishHandshake()` 放行。
+    func openHoldingHandshake(sourceLocation: SourceLocation = #_sourceLocation) async {
+        socket.open()
+        await waitUntil("握手消息 1", sourceLocation: sourceLocation) { self.socket.sent.count >= 1 }
+    }
+
+    /// 回握手消息 2（接 `openHoldingHandshake()`）。连接已经被 app 关掉的话，这条消息 app 收不到。
+    func finishHandshake() throws {
+        guard let homeKey else { return }
+        var responder = try NoiseHandshake(role: .responder, prologue: Noise.prologue(channel: "c"), staticKey: homeKey)
+        _ = try responder.readMessage(socket.sent[0])
+        let message2 = try responder.writeMessage()
+        (c2h, h2c) = try responder.split()
+        cursor = 1
+        socket.deliver(message2)
+    }
+
     /// 把 app 新发来的消息解出来。
     @discardableResult
     func pull() -> [CallChannelMessage] {
