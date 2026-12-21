@@ -6,7 +6,8 @@ struct CallAudioDependencies {
     var backend: any AudioSessionBackend
     /// 没有 CallKit 替我们激活音频会话（app 内界面模式）。
     var managesActivation: Bool
-    var capture: any AudioCapturing
+    /// 录音的采集。参数是通话的录音样本来源（`Session` 的通话传输层），会话建好传输层之后调用一次。
+    var makeCapture: @MainActor (any CallRecordingTap) -> any AudioCapturing
     var microphone: any MicrophoneAccess
     var recordingsDirectory: URL
     var recordsByDefault: @MainActor () -> Bool
@@ -20,7 +21,7 @@ struct CallAudioDependencies {
         return CallAudioDependencies(
             backend: SystemAudioSessionBackend(),
             managesActivation: !CallUIMode.usesCallKit,
-            capture: MicrophoneCapture(),
+            makeCapture: { EngineRecordingCapture(tap: $0) },
             microphone: SystemMicrophoneAccess(),
             recordingsDirectory: RecordingStore.defaultDirectory,
             recordsByDefault: { RecordingSettings.recordsByDefault },
@@ -33,7 +34,7 @@ struct CallAudioDependencies {
         CallAudioDependencies(
             backend: InertAudioSessionBackend(),
             managesActivation: false,
-            capture: InertCapture(),
+            makeCapture: { _ in InertCapture() },
             microphone: InertMicrophoneAccess(),
             recordingsDirectory: recordingsDirectory,
             recordsByDefault: { false },

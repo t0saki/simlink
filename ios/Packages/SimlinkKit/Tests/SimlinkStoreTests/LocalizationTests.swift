@@ -6,7 +6,7 @@ import Testing
 @Suite("发送失败原因（英文）")
 struct StoreLocalizationTests {
     @Test(arguments: [
-        (GatewayError.modemOffline, "The modem at home is offline"),
+        (GatewayError.modemOffline, "The modem is offline"),
         (GatewayError.transport("timed out"), "Can't reach the gateway; check your network"),
         (GatewayError.server(status: 400, code: "too_long", message: "短信超过 1000 字"), "The text message is too long"),
         (GatewayError.server(status: 422, code: "bad_number", message: "号码格式不对"), "号码格式不对"),

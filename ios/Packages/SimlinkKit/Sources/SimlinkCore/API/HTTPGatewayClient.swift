@@ -2,11 +2,11 @@ import Foundation
 
 /// `GatewayClient` 的 HTTPS 实现，同时实现 mock 的假 SIP 通道 `MockSIPSignaling`。
 ///
-/// - 不做自动重试：跨境链路上何时重试、重试几次由调用方（同步引擎、发件箱）决定，
+/// - 不做自动重试：高延迟或丢包的链路上何时重试、重试几次由调用方（同步引擎、发件箱）决定，
 ///   配合 `GatewayError.isRetryable` 使用。
 /// - 所有失败都抛 `GatewayError`；只有调用方取消任务时抛 `CancellationError`。
 public struct HTTPGatewayClient: GatewayClient, MockSIPSignaling {
-    /// 普通接口的默认超时。跨境链路晚高峰可能抖到数秒，15 秒是"肯定出问题了"的门槛。
+    /// 普通接口的默认超时。高延迟或丢包的链路上可能抖到数秒，15 秒是"肯定出问题了"的门槛。
     public static let defaultTimeout: TimeInterval = 15
 
     /// 默认 session：15 秒请求超时、ephemeral（不缓存、不存 cookie）、离线时立即失败。
@@ -17,10 +17,8 @@ public struct HTTPGatewayClient: GatewayClient, MockSIPSignaling {
 
     public init(credentials: Credentials, session: URLSession = HTTPGatewayClient.defaultSession) {
         self.credentials = credentials
-        self.http = HTTPTransport(
-            baseURL: credentials.baseURL, token: credentials.token,
-            session: session, timeout: Self.defaultTimeout
-        )
+        // 密封模式（凭据里有 Noise 密钥）时，所有请求透明地走 `{root}/x` 的共享会话。
+        self.http = HTTPTransport(credentials: credentials, session: session, timeout: Self.defaultTimeout)
     }
 
     // MARK: - 配置与状态

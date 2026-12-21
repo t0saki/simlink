@@ -32,23 +32,23 @@ struct CallStartIssue: Identifiable, Equatable {
     func message(in language: AppLanguage) -> String {
         switch error {
         case .emergencyNumber(.domestic):
-            localized("这通电话会从家里的模块拨出，接到家所在城市的紧急服务。跨境线路可能不稳，人在国内时建议直接用系统电话。", in: language)
+            localized("这通电话会从模块那里拨出，接到模块所在城市的紧急服务，线路可能不稳。人就在模块所在地时，建议直接用系统电话。", in: language)
         case .emergencyNumber(.foreign):
-            localized("这张卡在国内，经网关拨这个号码多半打不通，或接到国内的服务。在当地求助请用系统电话。", in: language)
+            localized("这个号码经网关多半打不通，或者接到的是模块所在地的服务；在当地求助请用系统电话。", in: language)
         case .likelyNotCallable:
             localized("这看起来是短信通道号，通常打不通。", in: language)
         case .modemOffline:
-            localized("最近一次状态显示家里的模块不在线，这通电话多半打不出去。", in: language)
+            localized("最近一次状态显示模块不在线，这通电话多半打不出去。", in: language)
         case .volteUnavailable:
             localized("最近一次状态显示模块还没注册上 VoLTE，这通电话可能打不出去。", in: language)
         case .noDialableNumber:
             localized("这个发件人没有可拨的号码（字母发件人或隐藏号码）。", in: language)
         case .busy:
-            localized("家里的模块同一时刻只能打一通电话，请先结束当前通话。", in: language)
+            localized("模块同一时刻只能打一通电话，请先结束当前通话。", in: language)
         }
     }
 
-    /// 紧急号码交给系统电话拨打的链接。只带裸号码：`tel:+86120` 在海外既拨不到急救中心，系统也不会按紧急呼叫处理。
+    /// 紧急号码交给系统电话拨打的链接。只带裸号码：`tel:+86120` 在别的网络里既拨不到急救中心，系统也不会按紧急呼叫处理。
     var systemDialURL: URL? {
         guard case .emergencyNumber = error, let digits = EmergencyNumbers.canonical(number) else { return nil }
         return URL(string: "tel:\(digits)")

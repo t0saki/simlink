@@ -211,14 +211,14 @@
         }
       }
     },
-    "HTTPS（加密）" : {
-      "comment" : "确认配对页",
+    "HTTPS（未端到端加密）" : {
+      "comment" : "确认配对页：连接方式",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HTTPS (Encrypted)"
+            "value" : "HTTPS (Not End-to-End Encrypted)"
           }
         }
       }
@@ -351,6 +351,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Simlink will try again after you unlock your iPhone. You're still paired, so there's no need to pair again."
+          }
+        }
+      }
+    },
+    "上一通电话没能连上网关的通话通道，电话可能打不通。" : {
+      "comment" : "电话列表顶部的提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last call couldn’t connect to the gateway’s call channel. Calls may not go through."
           }
         }
       }
@@ -531,6 +543,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The message has %1$lld characters, over the gateway's limit of %2$lld."
+          }
+        }
+      }
+    },
+    "允许使用麦克风" : {
+      "comment" : "设置页按钮",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Microphone Access"
           }
         }
       }
@@ -1279,54 +1303,6 @@
         }
       }
     },
-    "家里的模块不在线" : {
-      "comment" : "错误说明：模块离线",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The modem at home is offline"
-          }
-        }
-      }
-    },
-    "家里的模块同一时刻只能打一通电话，请先结束当前通话。" : {
-      "comment" : "去电提示",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The modem at home can handle only one call at a time. End the current call first."
-          }
-        }
-      }
-    },
-    "家里的模块离线" : {
-      "comment" : "列表顶部提示的标题",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Home Modem Offline"
-          }
-        }
-      }
-    },
-    "家里的模块离线，现在发送会失败" : {
-      "comment" : "输入框上方的提示",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The modem at home is offline, so sending will fail"
-          }
-        }
-      }
-    },
     "对准网关上的配对二维码" : {
       "comment" : "扫码页底部的提示",
       "extractionState" : "manual",
@@ -1543,6 +1519,18 @@
         }
       }
     },
+    "已开启" : {
+      "comment" : "设置页：端到端加密的状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        }
+      }
+    },
     "已拒接" : {
       "comment" : "通话结果",
       "extractionState" : "manual",
@@ -1599,6 +1587,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Registered"
+          }
+        }
+      }
+    },
+    "已端到端加密" : {
+      "comment" : "确认配对页：连接方式",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-End Encrypted"
           }
         }
       }
@@ -2095,18 +2095,6 @@
         }
       }
     },
-    "无法登录网关的语音服务，电话可能打不出去。" : {
-      "comment" : "列表顶部提示",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't sign in to the gateway's voice service, so calls may not go through."
-          }
-        }
-      }
-    },
     "无法重新发送" : {
       "comment" : "提示标题",
       "extractionState" : "manual",
@@ -2275,14 +2263,14 @@
         }
       }
     },
-    "最近一次状态显示家里的模块不在线，这通电话多半打不出去。" : {
+    "最近一次状态显示模块不在线，这通电话多半打不出去。" : {
       "comment" : "去电提示",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The modem at home was offline at the last check, so this call probably won't go through."
+            "value" : "The modem was offline at the last check, so this call probably won't go through."
           }
         }
       }
@@ -2331,6 +2319,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not Allowed"
+          }
+        }
+      }
+    },
+    "未开启" : {
+      "comment" : "设置页：端到端加密的状态",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
           }
         }
       }
@@ -2623,6 +2623,18 @@
         }
       }
     },
+    "模块同一时刻只能打一通电话，请先结束当前通话。" : {
+      "comment" : "去电提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem can handle only one call at a time. End the current call first."
+          }
+        }
+      }
+    },
     "模块正在通话中" : {
       "comment" : "错误说明：模块忙",
       "extractionState" : "manual",
@@ -2631,6 +2643,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The modem is on another call"
+          }
+        }
+      }
+    },
+    "模块现在不在线" : {
+      "comment" : "错误说明：模块离线",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem is offline"
+          }
+        }
+      }
+    },
+    "模块离线" : {
+      "comment" : "列表顶部提示的标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modem Offline"
+          }
+        }
+      }
+    },
+    "模块离线，现在发送会失败" : {
+      "comment" : "输入框上方的提示",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem is offline, so sending will fail"
           }
         }
       }
@@ -2839,6 +2887,18 @@
         }
       }
     },
+    "没有端到端加密" : {
+      "comment" : "确认配对页的警告标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not End-to-End Encrypted"
+          }
+        }
+      }
+    },
     "没有通话记录" : {
       "comment" : "空状态标题",
       "extractionState" : "manual",
@@ -2983,6 +3043,18 @@
         }
       }
     },
+    "短信、通话和接口内容在这台 iPhone 和网关之间端到端加密，中转服务器看不到。" : {
+      "comment" : "设置页网关一组的说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages, calls, and requests are end-to-end encrypted between this iPhone and the gateway. Relay servers can’t read them."
+          }
+        }
+      }
+    },
     "短信存储" : {
       "comment" : "行标题：SIM 卡短信存储用量",
       "extractionState" : "manual",
@@ -3051,6 +3123,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sync Now"
+          }
+        }
+      }
+    },
+    "端到端加密" : {
+      "comment" : "设置页网关一组的行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-End Encryption"
           }
         }
       }
@@ -3367,26 +3451,14 @@
         }
       }
     },
-    "语音服务未连接" : {
-      "comment" : "列表顶部提示的标题",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voice Service Not Connected"
-          }
-        }
-      }
-    },
-    "请先和家里的网关配对，再用 Simlink 打电话。" : {
+    "请先和网关配对，再用 Simlink 打电话。" : {
       "comment" : "提示正文",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pair with your gateway at home before making calls with Simlink."
+            "value" : "Pair with your gateway before making calls with Simlink."
           }
         }
       }
@@ -3653,6 +3725,18 @@
         }
       }
     },
+    "这个号码经网关多半打不通，或者接到的是模块所在地的服务；在当地求助请用系统电话。" : {
+      "comment" : "紧急号码提示：其他国家和地区的紧急号码、国际通用紧急号码",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Through the gateway, this number probably won't connect, or it may reach a service where the modem is. To get help where you are, use the Phone app."
+          }
+        }
+      }
+    },
     "这个地址用明文 http 指向公网。设备凭据和短信内容会以明文经过网络，可能被他人截获。请在网关上启用 HTTPS 后重新生成二维码。" : {
       "comment" : "警告正文",
       "extractionState" : "manual",
@@ -3661,6 +3745,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This address uses plain HTTP over the internet. Your device credentials and text messages would travel unencrypted and could be intercepted. Turn on HTTPS on the gateway, then generate a new QR code."
+          }
+        }
+      }
+    },
+    "这个配对链接没有网关的加密密钥，短信和通话内容只靠 HTTPS 保护，经过的反向代理或中转服务器都能看到。建议在网关上生成带加密密钥的二维码再配对。" : {
+      "comment" : "确认配对页的警告",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This pairing link has no encryption key for the gateway. Messages and calls are protected only by HTTPS, so any reverse proxy or relay server in between can read them. Consider generating a QR code with an encryption key on the gateway and pairing with that instead."
           }
         }
       }
@@ -3737,18 +3833,6 @@
         }
       }
     },
-    "这张卡在国内，经网关拨这个号码多半打不通，或接到国内的服务。在当地求助请用系统电话。" : {
-      "comment" : "紧急号码提示：国外的紧急号码",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This SIM is in China, so calling this number through the gateway probably won't work or may reach a service in China. To get help locally, use the Phone app."
-          }
-        }
-      }
-    },
     "这张卡收到的短信会显示在这里。" : {
       "comment" : "空状态说明",
       "extractionState" : "manual",
@@ -3797,6 +3881,18 @@
         }
       }
     },
+    "这次配对没有端到端加密：内容只靠 HTTPS 或局域网保护。" : {
+      "comment" : "设置页网关一组的说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This pairing isn’t end-to-end encrypted. Content is protected only by HTTPS or your local network."
+          }
+        }
+      }
+    },
     "这看起来是固定电话，可能收不到短信" : {
       "comment" : "输入框上方的提示",
       "extractionState" : "manual",
@@ -3833,14 +3929,14 @@
         }
       }
     },
-    "这通电话会从家里的模块拨出，接到家所在城市的紧急服务。跨境线路可能不稳，人在国内时建议直接用系统电话。" : {
-      "comment" : "紧急号码提示：国内的紧急号码",
+    "这通电话会从模块那里拨出，接到模块所在城市的紧急服务，线路可能不稳。人就在模块所在地时，建议直接用系统电话。" : {
+      "comment" : "紧急号码提示：模块所在地编号计划里的紧急号码",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This call will go out from the modem at home and reach emergency services in your home city. The cross-border connection may be unreliable; if you're in China, use the Phone app instead."
+            "value" : "This call will go out from the modem and reach emergency services in the city where the modem is, and the connection may be unreliable. If you're in the same place as the modem, use the Phone app instead."
           }
         }
       }
@@ -3905,14 +4001,14 @@
         }
       }
     },
-    "连接家里的网关" : {
+    "连接你的网关" : {
       "comment" : "配对引导页的标题",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect to Your Home Gateway"
+            "value" : "Connect to Your Gateway"
           }
         }
       }
@@ -4037,6 +4133,18 @@
         }
       }
     },
+    "通话和录音都要用麦克风。不允许也能接打电话，但对方听不到你的声音。" : {
+      "comment" : "设置页麦克风一组的说明",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calls and recordings use the microphone. Without it you can still make and answer calls, but the other person won’t hear you."
+          }
+        }
+      }
+    },
     "通话录音" : {
       "comment" : "节标题",
       "extractionState" : "manual",
@@ -4049,6 +4157,18 @@
         }
       }
     },
+    "通话时对方听不到你的声音。" : {
+      "comment" : "电话列表顶部的提示：没有麦克风权限",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other person won’t be able to hear you on calls."
+          }
+        }
+      }
+    },
     "通话继续，可以去看信息" : {
       "comment" : "无障碍提示",
       "extractionState" : "manual",
@@ -4057,6 +4177,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keeps the call going while you use the rest of the app"
+          }
+        }
+      }
+    },
+    "通话通道未连接" : {
+      "comment" : "电话列表顶部的提示标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call Channel Not Connected"
           }
         }
       }
@@ -4237,6 +4369,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delivered Quietly"
+          }
+        }
+      }
+    },
+    "麦克风" : {
+      "comment" : "设置页：麦克风一组的标题和行标题",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone"
           }
         }
       }

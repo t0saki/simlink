@@ -40,7 +40,7 @@ private struct PairingIntroView: View {
                         .font(.system(size: 52))
                         .foregroundStyle(.tint)
                         .accessibilityHidden(true)
-                    Text("连接家里的网关")
+                    Text("连接你的网关")
                         .font(.title2.bold())
                     Text("在网关上生成配对二维码，扫一下就能用这台 iPhone 收发那张卡的短信、接打电话。")
                         .font(.subheadline)

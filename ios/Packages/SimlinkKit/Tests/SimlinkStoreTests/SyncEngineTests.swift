@@ -183,7 +183,7 @@ struct SyncEngineTests {
 
         // .connected 顺带刷新状态和配置。
         let status = try await firstValue(in: db.observeGatewayStatus()) { $0 != nil }
-        #expect(status?.modem.operatorName == "CMCC")
+        #expect(status?.modem.operatorName == "EXAMPLE")
         _ = try await firstValue(in: db.observeGatewayConfig()) { $0 != nil }
 
         // .modem 更新缓存状态。

@@ -2,6 +2,7 @@ import SimlinkCalls
 import SimlinkCore
 import SimlinkStore
 import SwiftUI
+import UIKit
 import os
 
 /// 电话 tab：最近通话 + 详情；regular 宽度下没选中记录时右栏就是拨号盘，compact 下拨号盘以 sheet 弹出。
@@ -82,6 +83,11 @@ private struct RecentCallsList: View {
             if let warning = CallAvailabilityWarning(session: session) {
                 Section {
                     CallAvailabilityBanner(warning: warning)
+                }
+            }
+            if session.microphone.status == .denied {
+                Section {
+                    MicrophoneDeniedBanner()
                 }
             }
             ForEach(visibleCalls) { record in
@@ -218,7 +224,7 @@ struct CallAvailabilityWarning: Equatable {
     init?(session: Session) {
         if let modem = session.modemStatus {
             if !modem.online {
-                title = localized("家里的模块离线")
+                title = localized("模块离线")
                 detail = localized("电话多半打不出去，也接不到来电。")
                 isModemOffline = true
                 return
@@ -229,12 +235,29 @@ struct CallAvailabilityWarning: Equatable {
                 return
             }
         }
+        // 传输层的"注册状态"表示最近一通电话的通话通道能不能连上网关（不是持续探测），下一通连上就恢复。
         if case .failed = session.calls.registrationState {
-            title = localized("语音服务未连接")
-            detail = localized("无法登录网关的语音服务，电话可能打不出去。")
+            title = localized("通话通道未连接")
+            detail = localized("上一通电话没能连上网关的通话通道，电话可能打不通。")
             return
         }
         return nil
+    }
+}
+
+/// 麦克风被拒：照样能打能接（只提示不拦），但对方听不到这边的声音。
+private struct MicrophoneDeniedBanner: View {
+    var body: some View {
+        ListNoticeRow(
+            systemImage: "mic.slash.fill", tint: .orange,
+            title: localized("没有麦克风权限"),
+            detail: localized("通话时对方听不到你的声音。"),
+            action: (localized("去设置"), Self.openSettings))
+    }
+
+    private static func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 }
 

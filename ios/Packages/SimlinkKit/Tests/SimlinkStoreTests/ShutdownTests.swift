@@ -20,7 +20,7 @@ struct ShutdownTests {
         _ = try await service.enqueue(to: mom, body: "马上到")
         for await _ in gateway.sendEntered { break }
 
-        // 响应在取消之后才回来（跨境网络慢）。
+        // 响应在取消之后才回来（高延迟的链路）。
         let closing = Task { await service.cancelAll() }
         await gate.open()
         await closing.value

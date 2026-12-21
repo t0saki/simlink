@@ -13,18 +13,6 @@
         }
       }
     },
-    "家里的模块不在线" : {
-      "comment" : "短信发送失败的原因",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The modem at home is offline"
-          }
-        }
-      }
-    },
     "本地数据库出错" : {
       "comment" : "同步失败的原因",
       "extractionState" : "manual",
@@ -45,6 +33,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The modem is busy; try again later"
+          }
+        }
+      }
+    },
+    "模块现在不在线" : {
+      "comment" : "短信发送失败的原因",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The modem is offline"
           }
         }
       }

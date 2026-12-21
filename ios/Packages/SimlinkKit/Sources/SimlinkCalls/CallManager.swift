@@ -11,7 +11,7 @@ import Observation
 @MainActor
 @Observable
 public final class CallManager {
-    /// 时序参数。默认值按跨境链路的延迟估的。
+    /// 时序参数。默认值按慢速或有损链路的延迟估的。
     public struct Configuration: Sendable {
         /// 结束后 session 保留多久让界面显示"通话结束"。
         public var endedSessionLinger: Duration
@@ -389,6 +389,13 @@ public final class CallManager {
         // INVITE 已经到了就不需要再告诉服务端"准备好了"。
         guard !s.inviteReceived else { return }
 
+        // 通话通道（transport.md 6.2 的 attach）和 ready 并行：ready 只回答"这通是否还在"，
+        // 通道对上之后由 transport 发 `.incomingInvite`。不等它返回。
+        if !s.incomingPrepared {
+            s.incomingPrepared = true
+            Task { await self.transport.prepareIncoming(callID: callID) }
+        }
+
         let retryable: (any Error) -> Bool = { ($0 as? GatewayError)?.isRetryable ?? true }
         switch await attempt(s, retryIf: retryable, { try await self.client.callReady(id: callID) }) {
         case nil:
@@ -717,6 +724,8 @@ public final class CallManager {
             }
             guard self.isLive(s) else { return }
             s.transportHasCall = true
+            // 接听请求已经发出：系统界面现在就可以完成接听、激活音频，不必等接通（transport.md 6.2）。
+            if s.isPresented { self.systemUI.reportAnswerSent(callID: callID) }
             if s.session.isMuted { self.transport.setMuted(true, callID: callID) }
         }
     }
@@ -821,12 +830,20 @@ public final class CallManager {
             guard presentedLiveState?.session.id == callID.lowercased() else { return }
             sendDTMF(digits)
         case .audioSessionActivated:
-            audioRoute.audioSessionDidChange(isActive: true)
-            transport.audioSessionDidChange(isActive: true)
+            audioSessionDidChange(isActive: true)
         case .audioSessionDeactivated:
-            audioRoute.audioSessionDidChange(isActive: false)
-            transport.audioSessionDidChange(isActive: false)
+            audioSessionDidChange(isActive: false)
         }
+    }
+
+    /// 音频会话激活或失效：转给音频路由和 transport（transport 据此启停音频引擎）。
+    ///
+    /// CallKit 模式下由 `SystemCallUI` 的 `.audioSessionActivated` / `.audioSessionDeactivated` 触发，不用直接调。
+    /// app 内来电界面模式（`InAppCallUI`，模拟器）没有系统替你激活：app 自己激活音频会话之后调这里，
+    /// 否则 transport 的音频引擎不会启动。
+    public func audioSessionDidChange(isActive: Bool) {
+        audioRoute.audioSessionDidChange(isActive: isActive)
+        transport.audioSessionDidChange(isActive: isActive)
     }
 
     // MARK: - 结束与清理
@@ -1019,6 +1036,8 @@ private final class CallState {
     /// 用户已点接听（可能在 INVITE 之前）。
     var answerRequested = false
     var answerSent = false
+    /// 已经请 transport 为这通来电做准备（`prepareIncoming`，通话通道的 attach）。
+    var incomingPrepared = false
     /// SIP 栈里有这通电话（去电已发出，或来电已接听），静音等操作才需要下发。
     var transportHasCall = false
     /// 最近一次有迹象表明这通还活着的时间（建立、SIP 进展、服务端核对）。

@@ -8,7 +8,7 @@ import Testing
 @MainActor
 @Suite("后台有通话时保持事件流")
 struct SessionLiveCallTests {
-    @Test("后台、事件流已停时来电进入进行中：自动把事件流连上（INVITE 和对方挂断靠它）")
+    @Test("后台、事件流已停时来电进入进行中：自动把事件流连上（通话记录的变化和对方挂断靠它）")
     func liveCallInBackgroundStartsEventStream() async throws {
         // 端口 9 连不上：只看事件流有没有被启动，不需要真的连上。
         let credentials = Credentials(

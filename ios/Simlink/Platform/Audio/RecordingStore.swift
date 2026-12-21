@@ -1,13 +1,18 @@
 import Foundation
 import Observation
+import SimlinkMedia
 import os
 
-/// 本机的通话录音文件：`Application Support/Simlink/Recordings/<callID>.m4a`，一通电话一个。
+/// 本机的通话录音文件：`Application Support/Simlink/Recordings/<callID>.m4a`（单声道 AAC），一通电话一个。
 ///
 /// 只放在这台设备上：不上传网关，也不进 iCloud 备份（换机恢复后要重新配对，配对时本来就会清空）。
 ///
-/// 录音中写的是 `<callID>.recording.m4a`，收尾后才改名成正式文件：录到一半 app 被杀掉时，m4a 缺了索引放不出来，
-/// 不能出现在列表里；这种残留下次打开时删掉。
+/// 录音中的文件不出现在列表里：
+/// - 通话期间 `RecordingWriter` 往 `<callID>.recording.caf` 里追加原始 PCM（暂存文件，任何时刻都是可读的 CAF）；
+/// - 收尾时转成 `<callID>.recording.m4a`，再由 `commit` 改名成正式文件。
+///
+/// 打开时清理上次的残留：暂存文件说明 app 在通话中被杀掉了，先把它补救成正式录音（`RecordingWriter.recover`，
+/// 在后台做，做完刷新列表）；转了一半的 m4a 缺了索引放不出来，直接删掉。
 @MainActor
 @Observable
 final class RecordingStore {
@@ -25,11 +30,23 @@ final class RecordingStore {
 
     static let fileExtension = "m4a"
     private static let unfinishedSuffix = ".recording"
+    private static let spoolExtension = "caf"
+    /// 比这小的暂存文件当作没录到声音：CAF 文件头 68 字节，再加不到 1/16 秒的样本。
+    private nonisolated static let minimumSpoolBytes = 1_024
+
+    /// 补救上次残留的暂存文件（没有残留时为 nil）。测试里等它做完。
+    @ObservationIgnored private(set) var recovery: Task<Void, Never>?
 
     init(directory: URL = RecordingStore.defaultDirectory) {
         self.directory = directory
-        removeUnfinished()
+        let spools = removeUnfinished()
         reload()
+        if !spools.isEmpty {
+            recovery = Task { [weak self] in
+                let recovered = await Task.detached(priority: .utility) { Self.recover(spools) }.value
+                if recovered > 0 { self?.reload() }
+            }
+        }
     }
 
     var count: Int { callIDs.count }
@@ -127,12 +144,49 @@ final class RecordingStore {
         return directory.appending(path: "\(id)\(Self.unfinishedSuffix).\(Self.fileExtension)", directoryHint: .notDirectory)
     }
 
-    private func removeUnfinished() {
+    /// 一个要补救的暂存文件和它对应的正式录音位置。
+    private nonisolated struct Spool: Sendable {
+        let spool: URL
+        let destination: URL
+    }
+
+    /// 删掉上次没收尾的 m4a，返回要补救的暂存文件。
+    private func removeUnfinished() -> [Spool] {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.deletingPathExtension().lastPathComponent.hasSuffix(Self.unfinishedSuffix) {
-            AppLog.audio.notice("删掉上次没收尾的录音")
-            try? FileManager.default.removeItem(at: file)
+        var spools: [Spool] = []
+        for file in files {
+            let name = file.deletingPathExtension().lastPathComponent
+            guard name.hasSuffix(Self.unfinishedSuffix) else { continue }
+            let id = String(name.dropLast(Self.unfinishedSuffix.count))
+            if file.pathExtension.lowercased() == Self.spoolExtension, let destination = fileURL(for: id) {
+                spools.append(Spool(spool: file, destination: destination))
+            } else {
+                AppLog.audio.notice("删掉上次没收尾的录音")
+                try? FileManager.default.removeItem(at: file)
+            }
         }
+        return spools
+    }
+
+    /// 把暂存文件转成正式录音，返回转成了几个。转不了的（太短、已经有正式文件、文件坏了）直接删掉。
+    private nonisolated static func recover(_ spools: [Spool]) -> Int {
+        var recovered = 0
+        for item in spools {
+            let size = (try? item.spool.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            guard size >= minimumSpoolBytes, !FileManager.default.fileExists(atPath: item.destination.path) else {
+                try? FileManager.default.removeItem(at: item.spool)
+                continue
+            }
+            do {
+                try RecordingWriter.recover(spool: item.spool, to: item.destination)
+                recovered += 1
+                AppLog.audio.notice("补救了上次通话中断时的录音")
+            } catch {
+                AppLog.audio.error("补救录音失败：\(String(describing: error), privacy: .public)")
+                try? FileManager.default.removeItem(at: item.spool)
+            }
+        }
+        return recovered
     }
 
     private func prepareDirectory() throws {

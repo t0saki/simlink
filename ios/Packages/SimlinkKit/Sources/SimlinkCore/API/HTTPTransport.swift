@@ -2,11 +2,34 @@ import Foundation
 
 /// 网关 HTTP 请求的公共部分：拼 URL、带鉴权头、把各种失败统一映射成 `GatewayError`。
 /// `HTTPGatewayClient`、`Pairing`、事件流共用，保证错误口径一致。
+///
+/// `sealed` 不为 nil 时（密封模式，docs/transport.md 4.4），`send` 不直接请求 `/v1/*`，
+/// 而是把同样的请求装进信封、经 `{root}/x` 的 Noise 会话发出去；调用方看到的返回值和错误口径不变。
 struct HTTPTransport: Sendable {
     let baseURL: URL
     let token: String?
     let session: URLSession
     let timeout: TimeInterval
+    var sealed: SealedRequestChannel? = nil
+
+    /// 按凭据建立：密封模式时取这份凭据共享的 `x` 会话（同一份凭据的所有客户端共用一次握手）。
+    init(credentials: Credentials, session: URLSession, timeout: TimeInterval) {
+        self.init(
+            baseURL: credentials.baseURL, token: credentials.token, session: session, timeout: timeout,
+            sealed: credentials.isSealed ? SealedRequestChannel.shared(for: credentials) : nil
+        )
+    }
+
+    init(
+        baseURL: URL, token: String?, session: URLSession, timeout: TimeInterval,
+        sealed: SealedRequestChannel? = nil
+    ) {
+        self.baseURL = baseURL
+        self.token = token
+        self.session = session
+        self.timeout = timeout
+        self.sealed = sealed
+    }
 
     static let jsonDecoder = JSONDecoder()
 
@@ -32,16 +55,31 @@ struct HTTPTransport: Sendable {
 
     /// `segments` 拼在根地址已有的路径之后（根地址可以带反向代理前缀，如 `https://host/gw`）。
     func url(_ segments: [String], query: [(String, String)] = []) -> URL {
-        var c = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) ?? URLComponents()
+        Self.url(base: baseURL, segments, query: query)
+    }
+
+    static func url(base: URL, _ segments: [String], query: [(String, String)] = []) -> URL {
+        var c = URLComponents(url: base, resolvingAgainstBaseURL: false) ?? URLComponents()
         var prefix = c.percentEncodedPath
         while prefix.hasSuffix("/") { prefix.removeLast() }
-        c.percentEncodedPath = prefix + "/" + segments.map(Self.encode).joined(separator: "/")
-        c.percentEncodedQuery = query.isEmpty
-            ? nil
-            : query.map { Self.encode($0.0) + "=" + Self.encode($0.1) }.joined(separator: "&")
+        c.percentEncodedPath = prefix + "/" + encodedPath(segments)
+        c.percentEncodedQuery = encodedQuery(query)
         c.fragment = nil
         // baseURL 已在配对时校验过，这里拼出来的一定合法。
-        return c.url ?? baseURL
+        return c.url ?? base
+    }
+
+    static func encodedPath(_ segments: [String]) -> String {
+        segments.map(encode).joined(separator: "/")
+    }
+
+    static func encodedQuery(_ query: [(String, String)]) -> String? {
+        query.isEmpty ? nil : query.map { encode($0.0) + "=" + encode($0.1) }.joined(separator: "&")
+    }
+
+    /// 相对根地址的路径加查询串（密封请求头部的 `p`），和明文模式下拼在根地址后面的部分逐字节相同。
+    static func relativeTarget(_ segments: [String], query: [(String, String)] = []) -> String {
+        "/" + encodedPath(segments) + (encodedQuery(query).map { "?" + $0 } ?? "")
     }
 
     func request(
@@ -69,6 +107,9 @@ struct HTTPTransport: Sendable {
     func send(
         _ method: String, _ segments: [String], query: [(String, String)] = [], body: Data? = nil
     ) async throws -> Data {
+        if let sealed {
+            return try await sendSealed(sealed, method, segments, query: query, body: body)
+        }
         let req = request(method, segments, query: query, body: body)
         // 日志只记方法和前两段路径：后面的 id、查询串（可能含号码）都不记。
         let logPath = "/" + segments.prefix(2).joined(separator: "/")
@@ -172,7 +213,7 @@ struct HTTPTransport: Sendable {
 }
 
 extension URLSession {
-    /// 普通接口用的默认 session：单次请求 15 秒超时（跨境链路），不缓存、不存 cookie、不等网络恢复。
+    /// 普通接口用的默认 session：单次请求 15 秒超时（按高延迟链路留余量），不缓存、不存 cookie、不等网络恢复。
     static let simlinkDefault: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = HTTPGatewayClient.defaultTimeout

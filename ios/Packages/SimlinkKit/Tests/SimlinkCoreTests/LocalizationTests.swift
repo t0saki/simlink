@@ -30,7 +30,7 @@ struct LocalizationTests {
     func lookup() {
         #expect(Peer("").displayNumber(in: .simplifiedChinese) == "未知号码")
         #expect(Peer("").displayNumber(in: .english) == "Unknown Number")
-        // 号码分组是国内号码的书写习惯，不随语言变。
+        // 号码分组是该编号计划里号码的书写习惯，不随语言变。
         #expect(Peer("+8613800138000").displayNumber(in: .english) == "138 0013 8000")
         #expect(VerificationCode.Kind.verification.label(in: .english) == "Code")
         #expect(VerificationCode.Kind.pickup.label(in: .english) == "Pickup Code")

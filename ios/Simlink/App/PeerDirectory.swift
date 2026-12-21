@@ -180,7 +180,7 @@ nonisolated struct ContactNumber: Identifiable, Sendable {
     let digits: String
 }
 
-/// 号码匹配用的键：只留数字，去掉中国国家码和长途冠字 0。
+/// 号码匹配用的键：只留数字，去掉模块所在地的国家码和长途冠字 0。
 nonisolated enum PhoneKey {
     static func make(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)

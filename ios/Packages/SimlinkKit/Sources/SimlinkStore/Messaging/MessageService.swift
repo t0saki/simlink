@@ -194,7 +194,7 @@ public actor MessageService {
     public static func failureReason(for error: any Error, in language: AppLanguage = .current) -> String {
         guard let error = error as? GatewayError else { return localized("发送失败，请稍后重试", in: language) }
         switch error {
-        case .modemOffline: return localized("家里的模块不在线", in: language)
+        case .modemOffline: return localized("模块现在不在线", in: language)
         case .transport: return localized("网络不通，连不上网关", in: language)
         case .busy: return localized("模块正忙，请稍后重试", in: language)
         case .unauthorized: return localized("设备授权已失效，需要重新配对", in: language)

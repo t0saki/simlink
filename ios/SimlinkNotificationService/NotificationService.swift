@@ -131,7 +131,7 @@ nonisolated enum ContactLookup {
         return nil
     }
 
-    /// 通讯录里多半存的是国内写法（`138 0013 8000`、`021 5888 1234`），网关给的是 E.164，都试一下。
+    /// 通讯录里多半存的是不带 +86 的写法（`138 0013 8000`、`021 5888 1234`），网关给的是 E.164，都试一下。
     static func candidates(for peer: PeerID) -> [String] {
         var out = [peer]
         let parsed = Peer(peer)

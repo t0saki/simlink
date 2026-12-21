@@ -34,15 +34,18 @@ final class NotificationCoordinator: NSObject {
 
     /// 配对成功后申请。已经问过的话系统不会再弹。
     func requestPermission() {
-        Task {
-            do {
-                let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
-                Self.log.info("通知权限：\(granted ? "已允许" : "未允许", privacy: .public)")
-            } catch {
-                Self.log.error("申请通知权限失败：\(String(describing: type(of: error)), privacy: .public)")
-            }
-            refreshPermission()
+        Task { await requestPermissionAndWait() }
+    }
+
+    /// 同 `requestPermission`，等用户做完选择（或系统直接答复）才返回。接着还要问别的权限时用它，免得两个弹窗抢着出。
+    func requestPermissionAndWait() async {
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+            Self.log.info("通知权限：\(granted ? "已允许" : "未允许", privacy: .public)")
+        } catch {
+            Self.log.error("申请通知权限失败：\(String(describing: type(of: error)), privacy: .public)")
         }
+        refreshPermission()
     }
 
     func refreshPermission() {

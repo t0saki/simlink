@@ -119,7 +119,7 @@ struct ListNoticeRow: View {
 extension ListNoticeRow {
     /// 模块离线。两个列表用同一个图标和标题，说明按各自的影响写。
     static func modemOffline(detail: String) -> ListNoticeRow {
-        ListNoticeRow(systemImage: "antenna.radiowaves.left.and.right.slash", tint: .red, title: localized("家里的模块离线"), detail: detail)
+        ListNoticeRow(systemImage: "antenna.radiowaves.left.and.right.slash", tint: .red, title: localized("模块离线"), detail: detail)
     }
 }
 

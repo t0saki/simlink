@@ -9,6 +9,11 @@ import Testing
 ///     SIMLINK_MOCK_URL=http://127.0.0.1:18787 swift test --filter MockGatewayIntegration
 ///
 /// 每个用例开头都会 `POST /admin/reset`，会清掉 mock 里的状态。
+///
+/// `SIMLINK_MOCK_URL` 也可以指向 Go 网关带 `-dev-admin` 的局域网监听（`scripts/interop.sh` 会这么跑）。
+/// Go 网关没有 mock 专有的东西：`/admin/reset`、种子数据、`/mock/sip/*` 和 `mock.sip` 事件、
+/// `/admin/modem` 的 `unreadable`、带请求细节的推送记录（api.md 第 8 节）。用到它们的用例只在 mock 上跑，
+/// 其余（接口契约本身）两边都跑。
 @Suite(
     "MockGatewayIntegration",
     .serialized,
@@ -20,18 +25,36 @@ struct MockGatewayIntegrationTests {
 
     struct AdminPair: Decodable { var link: String }
 
+    /// 对面是 Python mock 还是 Go 网关：只有 Go 网关的 `-dev-admin` 有 `GET /admin/sim`（模拟模块的记录）。
+    static func isPythonMock() async -> Bool {
+        guard let raw = ProcessInfo.processInfo.environment["SIMLINK_MOCK_URL"],
+              let url = URL(string: raw.hasSuffix("/") ? raw + "admin/sim" : raw + "/admin/sim"),
+              let (_, response) = try? await URLSession.shared.data(from: url)
+        else { return true }
+        return (response as? HTTPURLResponse)?.statusCode != 200
+    }
+
+    /// 只在 Python mock 上跑的用例（Go 网关没有对应的 mock 专有接口或种子数据）。
+    static let mockOnly = ConditionTrait.enabled("只在 Python mock 上跑（mock 专有接口或种子数据）") {
+        await isPythonMock()
+    }
+
+    /// 每次运行不同：Go 网关不会被重置，固定的 client_id 会撞上上一次运行留下的消息。
+    let run = UUID().uuidString.prefix(8)
+
     func admin(_ path: String, _ body: String = "{}") async throws -> Data {
         // 带查询串的路径（admin/pushes?settle=1）不能走 appending(path:)，问号会被编码
         let root = base.absoluteString.hasSuffix("/") ? base.absoluteString : base.absoluteString + "/"
         var r = URLRequest(url: URL(string: root + path)!)
-        r.httpMethod = path == "admin/pair" || path.hasPrefix("admin/pushes") ? "GET" : "POST"
+        r.httpMethod = path.hasPrefix("admin/pair") || path.hasPrefix("admin/pushes") ? "GET" : "POST"
         if r.httpMethod == "POST" { r.httpBody = Data(body.utf8) }
         return try await URLSession.shared.data(for: r).0
     }
 
     func paired() async throws -> (HTTPGatewayClient, Credentials) {
-        _ = try await admin("admin/reset")
-        let link = try JSONDecoder().decode(AdminPair.self, from: try await admin("admin/pair")).link
+        _ = try await admin("admin/reset") // Go 网关没有，回 404，不影响
+        // mode=lan：Go 网关同时接了 edge 时默认给密封链接；这组用例测的是明文接口。mock 忽略查询串。
+        let link = try JSONDecoder().decode(AdminPair.self, from: try await admin("admin/pair?mode=lan")).link
         let creds = try await Pairing.pair(link: try PairingLink(string: link), deviceName: "integration")
         return (HTTPGatewayClient(credentials: creds), creds)
     }
@@ -45,11 +68,24 @@ struct MockGatewayIntegrationTests {
     }
 
     @Test func restAPIs() async throws {
+        let mock = await Self.isPythonMock()
         let (client, _) = try await paired()
         let cfg = try await client.config()
-        #expect(cfg.sip.transport == "tls")
+        if mock {
+            #expect(cfg.sip?.transport == "tls")
+        } else {
+            // 真实网关没有 sip 块，改为 media（transport.md 6.5）。
+            #expect(cfg.sip == nil)
+            #expect(cfg.media?.codecs == ["pcmu"] && cfg.media?.ptime == 20)
+        }
         let status = try await client.status()
         #expect(status.modem.online)
+
+        // 删会话要用的对端：mock 的种子里有，Go 网关上先发一条。
+        let victim = "+8613912345678"
+        if !mock {
+            _ = try await client.sendMessage(to: victim, body: "删除之前的消息", clientID: "it-0-\(run)")
+        }
 
         // 全量同步，种子里每条都要能解出来（不应出现 unknown）。
         var cursor = SyncPage.initialCursor
@@ -60,25 +96,24 @@ struct MockGatewayIntegrationTests {
             cursor = page.next
             if !page.hasMore { break }
         }
-        #expect(events.count > 20)
+        if mock { #expect(events.count > 20) }
         #expect(!events.contains { if case .unknown = $0.event { true } else { false } })
         // 游标是 "<epoch>:<seq>"；app 只当不透明字符串用，这里只是确认 mock 真的带了 epoch。
         #expect(cursor.contains(":"))
 
         // 幂等发送。
-        let a = try await client.sendMessage(to: "10086", body: "CXYE", clientID: "it-1")
-        let b = try await client.sendMessage(to: "10086", body: "CXYE", clientID: "it-1")
+        let a = try await client.sendMessage(to: "10086", body: "CXYE", clientID: "it-1-\(run)")
+        let b = try await client.sendMessage(to: "10086", body: "CXYE", clientID: "it-1-\(run)")
         #expect(a.id == b.id)
 
         try await client.markThreadRead(peer: "+8613800138000", upToTimestamp: Date().millisecondsSince1970)
 
         // 删会话带界限：只删到本地见过的最后一条，之后新发的保留。
-        let victim = "+8613912345678"
         let seen = events.compactMap { e -> Int64? in
             if case .messageUpsert(let m) = e.event, m.peer == victim { m.timestamp } else { nil }
         }
         let upTo = try #require(seen.max())
-        let fresh = try await client.sendMessage(to: victim, body: "删除之后的新消息", clientID: "it-2")
+        let fresh = try await client.sendMessage(to: victim, body: "删除之后的新消息", clientID: "it-2-\(run)")
         #expect(fresh.timestamp > upTo)
         try await client.deleteThread(peer: victim, upToTimestamp: upTo)
         let tail = try await client.sync(since: cursor, limit: 500)
@@ -94,6 +129,9 @@ struct MockGatewayIntegrationTests {
                 _ = try await client.sync(since: bad, limit: 10)
             }
         }
+        try await client.updateDevice(DeviceInfo(name: "it", voipToken: "abcdef0123456789"))
+        // 以下用 mock 专有的 /admin/reset 和 /mock/sip/*。
+        guard mock else { return }
         // 重置后 epoch 变了：旧游标即使 seq 不超前也失效，不会静默漏事件。
         _ = try await admin("admin/reset")
         await #expect(throws: GatewayError.cursorExpired) {
@@ -103,7 +141,6 @@ struct MockGatewayIntegrationTests {
         let emergencyID = UUID().uuidString.lowercased()
         _ = try await client.mockDial(to: "+86 110", callID: emergencyID)
         try await client.mockHangup(callID: emergencyID)
-        try await client.updateDevice(DeviceInfo(name: "it", voipToken: "abcdef0123456789"))
     }
 
     /// 隐藏号码会话（peer 为空串）也能标已读、删会话。
@@ -124,15 +161,22 @@ struct MockGatewayIntegrationTests {
 
     /// 号码规范化、收件号码校验、紧急号码判定与 app 一致。
     @Test func numberRules() async throws {
+        let mock = await Self.isPythonMock()
         let (client, _) = try await paired()
-        #expect(try await client.sendMessage(to: "0065 9123 4567", body: "hi", clientID: "n-1").peer == "+6591234567")
-        #expect(try await client.sendMessage(to: "+86 (0)10 6234 5678", body: "hi", clientID: "n-2").peer == "+861062345678")
-        #expect(try await client.sendMessage(to: "１３８００１３８０００", body: "hi", clientID: "n-3").peer == "+8613800138000")
+        #expect(try await client.sendMessage(to: "0065 9123 4567", body: "hi", clientID: "n-1-\(run)").peer == "+6591234567")
+        #expect(try await client.sendMessage(to: "+86 (0)10 6234 5678", body: "hi", clientID: "n-2-\(run)").peer == "+861062345678")
+        #expect(try await client.sendMessage(to: "１３８００１３８０００", body: "hi", clientID: "n-3-\(run)").peer == "+8613800138000")
         for bad in ["Apple", "abc!!", "12"] {
-            await #expect(throws: GatewayError.server(status: 400, code: "bad_request", message: "号码不合法")) {
-                _ = try await client.sendMessage(to: bad, body: "x", clientID: "bad-\(bad)")
+            do {
+                _ = try await client.sendMessage(to: bad, body: "x", clientID: "bad-\(bad)-\(run)")
+                Issue.record("\(bad) 应该被拒绝")
+            } catch GatewayError.server(let status, let code, _) {
+                // message 只供日志（api.md 1.4），两边写法不同，不比较。
+                #expect(status == 400 && code == "bad_request")
             }
         }
+        // 紧急号码的通话部分走 mock 专有的 /mock/sip/*；真实网关的通话通道见 SimlinkInteropTests。
+        guard mock else { return }
         // 默认不拒绝紧急号码（--block-emergency 才拒），拨出后立刻挂断。
         for emergency in ["021-110", "+86 21 119", "0755120", "１１０"] {
             let emergencyID = UUID().uuidString.lowercased()
@@ -146,7 +190,7 @@ struct MockGatewayIntegrationTests {
     }
 
     /// 模块读不到的字段为 null 时，配置和状态照样能解出来。
-    @Test func unreadableModemFields() async throws {
+    @Test(Self.mockOnly) func unreadableModemFields() async throws {
         let (client, _) = try await paired()
         _ = try await admin("admin/modem", #"{"unreadable":true}"#)
         let cfg = try await client.config()
@@ -158,7 +202,7 @@ struct MockGatewayIntegrationTests {
         #expect(try await client.config().sim.number == "+8613700001111")
     }
 
-    @Test func incomingCallFlow() async throws {
+    @Test(Self.mockOnly) func incomingCallFlow() async throws {
         let (client, creds) = try await paired()
         let stream = GatewayEventStream(credentials: creds)
         var it = stream.subscribe().makeAsyncIterator()
@@ -189,7 +233,7 @@ struct MockGatewayIntegrationTests {
     }
 
     /// app 被杀后重启、对账让还在振铃的来电重新振铃：上次的 INVITE 送去的连接已经断了，再 ready 要重发（api.md 6.1 要点 3）。
-    @Test func readyAfterReconnectReinvites() async throws {
+    @Test(Self.mockOnly) func readyAfterReconnectReinvites() async throws {
         let (client, creds) = try await paired()
         let first = GatewayEventStream(credentials: creds)
         var it1 = first.subscribe().makeAsyncIterator()
@@ -218,7 +262,7 @@ struct MockGatewayIntegrationTests {
 
     /// 推送记录与发往 APNs 的请求（docs/api.md 第 5 节）。要验请求细节，mock 得用 `--apns-dry-run` 加一把临时测试密钥启动；
     /// 没配 APNs 时只验记录；真发（live）时跳过，免得把假 token 发给 Apple。
-    @Test func pushDeliveries() async throws {
+    @Test(Self.mockOnly) func pushDeliveries() async throws {
         let (client, creds) = try await paired()
         let mode = try await pushLog().apns
         guard mode != "live" else { return }
@@ -307,7 +351,7 @@ struct MockGatewayIntegrationTests {
         try #require((entry["deliveries"] as? [[String: Any]])?.first { $0["device_id"] as? String == creds.deviceID })
     }
 
-    @Test func outgoingCallFlow() async throws {
+    @Test(Self.mockOnly) func outgoingCallFlow() async throws {
         let (client, creds) = try await paired()
         let stream = GatewayEventStream(credentials: creds)
         var it = stream.subscribe().makeAsyncIterator()

@@ -13,9 +13,9 @@ struct VerificationCodeTests {
 
     /// mock-gateway 种子数据里的每一条短信。
     static let seeds: [Case] = [
-        Case(text: "到新加坡那边还习惯吗？", code: nil),
+        Case(text: "新工作还习惯吗？", code: nil),
         Case(text: "挺好的，这两天一直下雨，不算热。", code: nil),
-        Case(text: "家里宽带师傅说周三上午来换光猫，我在家等他。你那台小机器要不要先关掉？", code: nil),
+        Case(text: "周三上午的会改到下午三点了，记得带上周的报表。", code: nil),
         Case(text: "不用关，换完重新插上电就行。", code: nil),
         Case(text: "好👌", code: nil),
         Case(text: "周末回来吗？老地方吃个饭", code: nil),
@@ -23,11 +23,11 @@ struct VerificationCodeTests {
         Case(text: "到时候提前跟你说", code: nil),
         Case(text: "【工商银行】您尾号8888的借记卡12月18日21:03支出（消费）128.50元，余额10,234.56元。", code: nil),
         Case(text: "【工商银行】验证码 482913，您正在登录手机银行，5分钟内有效。请勿向任何人泄露。", code: "482913"),
-        Case(text: "【中国移动】尊敬的客户，您好！您本月套餐使用情况如下：国内通用流量已使用5.21GB，剩余14.79GB；"
-             + "国内通话已使用36分钟，剩余164分钟；短信已使用12条。以上数据统计截至12月19日24时，可能存在延迟，"
-             + "具体以月结账单为准。如需查询更多信息，请登录中国移动APP，或回复“CXLL”查询流量、回复“CXYE”查询余额。"
+        Case(text: "【示例移动】尊敬的客户，您好！您本月套餐使用情况如下：通用流量已使用5.21GB，剩余14.79GB；"
+             + "通话已使用36分钟，剩余164分钟；短信已使用12条。以上数据统计截至12月19日24时，可能存在延迟，"
+             + "具体以月结账单为准。如需查询更多信息，请登录示例移动APP，或回复“CXLL”查询流量、回复“CXYE”查询余额。"
              + "感谢您的使用，祝您生活愉快！", code: nil),
-        Case(text: "【中国移动】尊敬的客户，您当前话费余额 38.60 元，套餐内剩余流量 12.3GB。", code: nil),
+        Case(text: "【示例移动】尊敬的客户，您当前话费余额 38.60 元，套餐内剩余流量 12.3GB。", code: nil),
         Case(text: "【菜鸟驿站】您的包裹已到小区北门驿站，取件码 3-2-1047，请于今日21:00前领取。", code: "3-2-1047", kind: .pickup),
         Case(text: "【支付宝】验证码 7391，用于身份验证，请勿泄露。", code: "7391"),
         Case(text: "Your Apple Account code is: 640271. Don't share it with anyone.", code: "640271"),

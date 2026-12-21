@@ -143,7 +143,7 @@ extension AppDatabase {
     /// （docs/api.md 9.6）。接 SIP 栈时再决定是否把 SIP 账号放进 Keychain。
     public func saveGatewayConfig(_ config: GatewayConfig) async throws {
         var stripped = config
-        stripped.sip.password = ""
+        stripped.sip?.password = ""
         try await writer.write { [stripped] db in try Meta.setJSON(stripped, MetaKey.gatewayConfig, db) }
     }
 

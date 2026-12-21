@@ -51,7 +51,7 @@ struct MessageServiceTests {
     }
 
     @Test(arguments: [
-        (GatewayError.modemOffline, "家里的模块不在线"),
+        (GatewayError.modemOffline, "模块现在不在线"),
         (GatewayError.transport("timed out"), "网络不通，连不上网关"),
         (GatewayError.server(status: 422, code: "bad_number", message: "号码格式不对"), "号码格式不对"),
     ])

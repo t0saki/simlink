@@ -89,7 +89,7 @@ extension VerificationCode {
         var end: Int
         /// 带连字符的串。一般只能当取件码，`isSplitCode` 的也能当验证码。
         var isChain: Bool
-        /// 两段、每段 3–4 位的连字符串（`123-456`），海外服务常这样写验证码。
+        /// 两段、每段 3–4 位的连字符串（`123-456`），不少国际服务这样写验证码。
         var isSplitCode = false
     }
 

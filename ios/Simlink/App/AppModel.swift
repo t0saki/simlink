@@ -346,7 +346,7 @@ final class AppModel {
             case .launching, .credentialsUnavailable:
                 notice = Notice(title: localized("暂时无法呼叫"), message: localized("暂时读不到配对信息。请解锁 iPhone 后再试。"))
             default:
-                notice = Notice(title: localized("还没有配对"), message: localized("请先和家里的网关配对，再用 Simlink 打电话。"))
+                notice = Notice(title: localized("还没有配对"), message: localized("请先和网关配对，再用 Simlink 打电话。"))
             }
             return
         }

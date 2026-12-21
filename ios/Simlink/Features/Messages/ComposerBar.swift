@@ -74,7 +74,7 @@ struct ComposerBar: View {
             return (localized("超出 \(check.length - limit) 个字，一次最多 \(limit) 个字"), .red)
         }
         if let modem = session.modemStatus, !modem.online, !check.isEmpty {
-            return (localized("家里的模块离线，现在发送会失败"), .orange)
+            return (localized("模块离线，现在发送会失败"), .orange)
         }
         if check.segments.segments > 1 {
             return (localized("将拆成 \(check.segments.segments) 条短信"), .secondary)

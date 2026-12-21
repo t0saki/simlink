@@ -194,7 +194,7 @@ struct SyncApplyTests {
     @Test func configCacheDropsSIPPassword() async throws {
         try await db.saveGatewayConfig(sampleConfig(maxChars: 500))
         let cached = try #require(try await db.gatewayConfig())
-        #expect(cached.sip.password.isEmpty)
+        #expect(cached.sip?.password.isEmpty == true)
         #expect(cached.limits.smsMaxChars == 500)
     }
 

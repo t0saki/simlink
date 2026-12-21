@@ -166,7 +166,7 @@ struct AppLocalizationTests {
         #expect(issue.title(in: .english) == "Emergency Number")
         let offline = CallStartIssue(error: .modemOffline, number: "13800138000", overrides: [], fromKeypad: true)
         #expect(offline.title(in: .english) == "Modem Offline")
-        #expect(offline.message(in: .english).hasPrefix("The modem at home was offline"))
+        #expect(offline.message(in: .english).hasPrefix("The modem was offline"))
     }
 
     // MARK: - 状态、错误

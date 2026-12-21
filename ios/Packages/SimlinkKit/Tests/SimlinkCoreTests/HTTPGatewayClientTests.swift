@@ -18,10 +18,10 @@ struct HTTPGatewayClientTests {
         #expect(r.timeoutInterval == 15)
 
         #expect(cfg.sim.number == "+8613700001111")
-        #expect(cfg.sim.operatorName == "中国移动")
-        #expect(cfg.sip.port == 12840)
-        #expect(cfg.sip.codecs == ["opus", "PCMA", "PCMU"])
-        #expect(cfg.sip.registerExpires == 120)
+        #expect(cfg.sim.operatorName == "示例移动")
+        #expect(cfg.sip?.port == 12840)
+        #expect(cfg.sip?.codecs == ["opus", "PCMA", "PCMU"])
+        #expect(cfg.sip?.registerExpires == 120)
         #expect(cfg.limits.smsMaxChars == 1000)
         #expect(cfg.features == .init(stream: true, deliveryReport: false))
     }
@@ -30,7 +30,7 @@ struct HTTPGatewayClientTests {
         let stub = HTTPStub(.json(200, Fixtures.status))
         let s = try await stub.client().status()
         #expect(stub.lastRequest?.url?.path() == "/v1/status")
-        #expect(s.modem == ModemStatus(online: true, operatorName: "CHINA MOBILE", rat: "LTE", signalBars: 4, imsRegistered: true, inCall: false))
+        #expect(s.modem == ModemStatus(online: true, operatorName: "EXAMPLE MOBILE", rat: "LTE", signalBars: 4, imsRegistered: true, inCall: false))
         #expect(s.smsStorage == .init(used: 2, total: 50))
         #expect(s.serverTimestamp == 1797741291749)
         #expect(s.version == "mock-0.1")
@@ -59,7 +59,7 @@ struct HTTPGatewayClientTests {
             Issue.record("第 1 条应是 messageUpsert")
             return
         }
-        #expect(m.body == "到新加坡那边还习惯吗？")
+        #expect(m.body == "新工作还习惯吗？")
         #expect(m.direction == .incoming)
         guard case .callUpsert(let c) = page.events[1].event else {
             Issue.record("第 2 条应是 callUpsert")

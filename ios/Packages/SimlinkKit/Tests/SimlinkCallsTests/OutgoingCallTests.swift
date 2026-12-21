@@ -50,7 +50,7 @@ struct OutgoingCallTests {
         #expect(h.ui.endedReports.count == 1)
     }
 
-    @Test("紧急号码：不放行时提示（分国内、国外），不建立 session", arguments: [
+    @Test("紧急号码：不放行时提示（分模块所在地编号、其他地区），不建立 session", arguments: [
         ("110", EmergencyNumbers.Kind.domestic), ("120", .domestic), ("+86110", .domestic), ("0086 120", .domestic),
         ("12395", .domestic), ("021-110", .domestic),
         ("999", .foreign), ("995", .foreign), ("112", .foreign), ("911", .foreign),

@@ -34,7 +34,7 @@ nonisolated enum ErrorText {
         switch error {
         case .unauthorized: return localized("这台设备的授权已失效，需要重新配对", in: language)
         case .cursorExpired: return localized("同步出错，请稍后重试", in: language)
-        case .modemOffline: return localized("家里的模块不在线", in: language)
+        case .modemOffline: return localized("模块现在不在线", in: language)
         case .busy: return localized("模块正在通话中", in: language)
         case .server(let status, let code, let message):
             // 认识的错误码用 app 自己的说法（跟界面语言走）；不认识的才显示服务端的原文（docs/api.md 1.4）。

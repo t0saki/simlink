@@ -194,6 +194,11 @@ final class FakeTransport: CallTransport {
 
     func unregister() async { calls.append(.unregister) }
 
+    /// `prepareIncoming` 收到的 callID（单独记，不混进 `calls`，免得改动已有用例的断言）。
+    private(set) var preparedCallIDs: [String] = []
+
+    func prepareIncoming(callID: String) async { preparedCallIDs.append(callID) }
+
     func startCall(to number: String, callID: String) async throws {
         calls.append(.startCall(number: number, callID: callID))
         await startCallGate?.wait()
@@ -270,6 +275,9 @@ final class FakeSystemUI: SystemCallUI {
     func reportOutgoingConnecting(callID: String) { reports.append(.outgoingConnecting(callID)) }
     func reportConnected(callID: String) { reports.append(.connected(callID)) }
     func reportAnswering(callID: String) { reports.append(.answering(callID)) }
+    /// `reportAnswerSent` 收到的 callID（单独记，不混进 `reports`）。
+    private(set) var answerSentIDs: [String] = []
+    func reportAnswerSent(callID: String) { answerSentIDs.append(callID) }
     func reportMuted(callID: String, isMuted: Bool) { reports.append(.muted(callID, isMuted)) }
     func reportEnded(callID: String, reason: CallEndReason) { reports.append(.ended(callID, reason)) }
 }

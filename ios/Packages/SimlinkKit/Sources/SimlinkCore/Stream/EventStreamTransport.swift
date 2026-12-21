@@ -11,17 +11,23 @@ public protocol EventStreamTransport: Sendable {
 }
 
 /// 基于 `URLSession.bytes(for:)` 的真实连接。
+///
+/// 凭据是密封模式时自动改走 `SealedEventStreamTransport`（`POST {root}/e`），交出的字节和明文 SSE 一样，
+/// 调用方不用区分。
 public struct URLSessionEventStreamTransport: EventStreamTransport {
     /// 事件流专用 session：请求超时放宽到 120 秒，死连接由 `GatewayEventStream` 的静默超时判定。
     public static var defaultSession: URLSession { .simlinkStream }
 
     let http: HTTPTransport
+    let sealed: SealedEventStreamTransport?
 
     public init(credentials: Credentials, session: URLSession = URLSessionEventStreamTransport.defaultSession) {
         http = HTTPTransport(baseURL: credentials.baseURL, token: credentials.token, session: session, timeout: 120)
+        sealed = credentials.isSealed ? SealedEventStreamTransport(credentials: credentials, session: session) : nil
     }
 
     public func open() async throws -> AsyncThrowingStream<Data, any Error> {
+        if let sealed { return try await sealed.open() }
         var req = http.request("GET", ["v1", "stream"], accept: "text/event-stream")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
 

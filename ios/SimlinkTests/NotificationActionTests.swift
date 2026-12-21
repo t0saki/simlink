@@ -185,9 +185,9 @@ struct NotificationReplierTests {
     func failed() async {
         let poster = FakePoster()
         let replier = NotificationReplier(
-            target: { .session(FakeSender(.failed(reason: "家里的模块不在线"))) }, poster: poster)
-        #expect(await replier.reply(request) == .failed(reason: "家里的模块不在线"))
-        #expect(poster.posted == [failure("回复没有发出去：家里的模块不在线")])
+            target: { .session(FakeSender(.failed(reason: "模块现在不在线"))) }, poster: poster)
+        #expect(await replier.reply(request) == .failed(reason: "模块现在不在线"))
+        #expect(poster.posted == [failure("回复没有发出去：模块现在不在线")])
         #expect(NotificationDestination(userInfo: poster.posted[0].userInfo) == .thread("+8613800138000"))
     }
 

@@ -52,7 +52,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Used during development to connect to a gateway on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Used to make calls through the SIM card at home.</string>
+	<string>Used to make calls through the SIM card in your gateway.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INStartCallIntent</string>

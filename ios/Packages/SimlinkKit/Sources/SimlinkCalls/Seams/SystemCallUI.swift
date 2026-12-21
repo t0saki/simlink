@@ -46,6 +46,11 @@ public protocol SystemCallUI: AnyObject {
     func reportConnected(callID: String)
     /// 用户在 app 内点了接听。
     func reportAnswering(callID: String)
+    /// 接听请求已经发给服务端（`CallTransport.answer` 已返回），还没接通。
+    /// CallKit 适配器应当在这里就完成（fulfill）挂起的接听动作，让系统马上激活音频会话、
+    /// 和服务端让模块接听同时进行（transport.md 6.2），而不是等 `reportConnected`。
+    /// 对同一通可能先后收到 `reportAnswerSent` 和 `reportConnected`，适配器要幂等。默认是空操作。
+    func reportAnswerSent(callID: String)
     /// 用户在 app 内切换了静音。
     func reportMuted(callID: String, isMuted: Bool)
     /// 报告通话结束。每通已报告的电话恰好调用一次。
@@ -58,6 +63,7 @@ public protocol SystemCallUI: AnyObject {
 
 extension SystemCallUI {
     public func releaseIncoming(callID: String) {}
+    public func reportAnswerSent(callID: String) {}
 }
 
 /// `SystemCallUI.reportIncoming` 抛出的、需要区别处理的错误。

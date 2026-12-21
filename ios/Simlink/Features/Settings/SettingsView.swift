@@ -5,7 +5,7 @@ import SimlinkStore
 import SwiftUI
 import UIKit
 
-/// 设置：模块状态、网关、推送、通话录音、通讯录、解除配对、关于（含语言）。
+/// 设置：模块状态、网关、推送、麦克风、通话录音、通讯录、解除配对、关于（含语言）。
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
@@ -20,6 +20,7 @@ struct SettingsView: View {
             ModemSection()
             GatewaySection()
             PushSection()
+            MicrophoneSection()
             RecordingSection()
             ContactsSection()
 
@@ -167,7 +168,13 @@ private struct GatewaySection: View {
 
     var body: some View {
         Section {
+            // 只显示主机名：密封模式的根地址路径里有 phone-secret。
             LabeledContent("地址", value: session.gatewayHost)
+            LabeledContent("端到端加密") {
+                session.isEndToEndSealed
+                    ? StatusBadge(localized("已开启"), tone: .good)
+                    : StatusBadge(localized("未开启"), tone: .warning)
+            }
             LabeledContent("实时连接") { StatusBadge.connection(session.connectionState) }
             LabeledContent("同步") { syncLabel }
             Button {
@@ -185,8 +192,15 @@ private struct GatewaySection: View {
         } header: {
             Text("网关")
         } footer: {
-            if case .failed(let error) = session.syncState {
-                Text("上次同步失败：\(ErrorText.describe(error))").foregroundStyle(.red)
+            VStack(alignment: .leading, spacing: 4) {
+                if case .failed(let error) = session.syncState {
+                    Text("上次同步失败：\(ErrorText.describe(error))").foregroundStyle(.red)
+                }
+                if session.isEndToEndSealed {
+                    Text("短信、通话和接口内容在这台 iPhone 和网关之间端到端加密，中转服务器看不到。")
+                } else {
+                    Text("这次配对没有端到端加密：内容只靠 HTTPS 或局域网保护。")
+                }
             }
         }
     }
@@ -262,6 +276,43 @@ private struct PushSection: View {
     private static func openNotificationSettings() {
         guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
         UIApplication.shared.open(url)
+    }
+}
+
+// MARK: - 麦克风
+
+/// 打电话要用麦克风。没有权限时照样能打能接（只提示不拦），但对方听不到这边的声音。
+private struct MicrophoneSection: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        let microphone = session.microphone
+        Section {
+            LabeledContent("麦克风") {
+                switch microphone.status {
+                case .granted: StatusBadge(localized("已允许"), tone: .good)
+                case .denied: StatusBadge(localized("未允许"), tone: .bad)
+                case .undetermined: StatusBadge(localized("尚未选择"), tone: .neutral)
+                }
+            }
+            switch microphone.status {
+            case .undetermined:
+                Button("允许使用麦克风") {
+                    Task { _ = await microphone.request() }
+                }
+            case .denied:
+                Button("去系统设置") {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    UIApplication.shared.open(url)
+                }
+            case .granted:
+                EmptyView()
+            }
+        } header: {
+            Text("麦克风")
+        } footer: {
+            Text("通话和录音都要用麦克风。不允许也能接打电话，但对方听不到你的声音。")
+        }
     }
 }
 
@@ -421,13 +472,12 @@ private struct DebugSection: View {
     var body: some View {
         Section {
             row("设备 ID", session.credentials.deviceID)
-            row("网关根地址", session.credentials.baseURL.absoluteString)
+            // 路径不显示：密封模式下里面是 phone-secret。
+            row("网关根地址", Self.redacted(session.credentials.baseURL))
             row("同步游标", cursor)
-            row("SIP 注册", String(describing: session.calls.registrationState))
+            row("通话路径", session.callTransport.activePath.map { String(describing: $0) } ?? "未判定")
+            row("通话通道", String(describing: session.calls.registrationState))
             row("前台", session.isForeground ? "是" : "否")
-            if let sip = session.gatewayConfig?.sip {
-                row("SIP", "\(sip.username)@\(sip.host):\(sip.port) \(sip.transport)")
-            }
         } header: {
             Text(verbatim: "调试")
         }
@@ -436,6 +486,13 @@ private struct DebugSection: View {
         .task(id: session.syncState) {
             cursor = (try? await session.database.cursor()) ?? "?"
         }
+    }
+
+    /// `scheme://host:port`，有路径时只标一个"/…"。
+    private static func redacted(_ url: URL) -> String {
+        let origin = "\(url.scheme ?? "?")://\(url.displayHost)"
+        let path = url.path()
+        return path.isEmpty || path == "/" ? origin : origin + "/…"
     }
 
     /// 传 `String` 变量给 `LabeledContent` 走的是不查表的重载。

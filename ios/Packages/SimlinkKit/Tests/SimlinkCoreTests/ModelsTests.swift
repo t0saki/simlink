@@ -51,9 +51,9 @@ struct ModelsTests {
 
     @Test func config() throws {
         let (cfg, wire) = try roundTrip(GatewayConfig.self, Fixtures.config)
-        #expect(cfg.sip.transport == "tls")
+        #expect(cfg.sip?.transport == "tls")
         #expect((wire["sip"] as? [String: Any])?["register_expires"] as? Int == 120)
-        #expect((wire["sim"] as? [String: Any])?["operator"] as? String == "中国移动")
+        #expect((wire["sim"] as? [String: Any])?["operator"] as? String == "示例移动")
     }
 
     @Test func status() throws {
@@ -95,6 +95,43 @@ struct ModelsTests {
         #expect(cfg.sim.number == nil)
         #expect(cfg.limits.smsMaxChars == 1000)
         #expect(!cfg.features.stream)
+    }
+
+    /// 新网关：没有 `sip`，有 `media`（docs/api.md 2.5、transport.md 6.5）。
+    @Test func configWithoutSIPHasMedia() throws {
+        let json = #"""
+        {"sim": {"number": null, "operator": null}, "media": {"codecs": ["pcmu"], "ptime": 20},
+         "limits": {"sms_max_chars": 1000}, "features": {"stream": true, "delivery_report": false}}
+        """#
+        let cfg = try JSONDecoder().decode(GatewayConfig.self, from: Data(json.utf8))
+        #expect(cfg.sip == nil)
+        #expect(cfg.media == .init(codecs: ["pcmu"], ptime: 20))
+        #expect(cfg.features.stream)
+        // 缓存再读回来也一样，而且不会凭空多出 `sip` 块。
+        let encoded = try JSONEncoder().encode(cfg)
+        #expect(try JSONDecoder().decode(GatewayConfig.self, from: encoded) == cfg)
+        let wire = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(wire["sip"] == nil)
+        #expect((wire["media"] as? [String: Any])?["ptime"] as? Int == 20)
+    }
+
+    @Test func configMediaFieldsDefault() throws {
+        let json = #"{"media": {"codecs": null}}"#
+        let cfg = try JSONDecoder().decode(GatewayConfig.self, from: Data(json.utf8))
+        #expect(cfg.media == .init(codecs: ["pcmu"], ptime: 20))
+        #expect(cfg.sip == nil)
+        #expect(cfg.limits.smsMaxChars == 1000)
+    }
+
+    /// 旧版 mock 仍然发 `sip`、没有 `media`。
+    @Test func mockConfigKeepsSIPWithoutMedia() throws {
+        let cfg = try JSONDecoder().decode(GatewayConfig.self, from: Data(Fixtures.config.utf8))
+        #expect(cfg.media == nil)
+        #expect(cfg.sip?.port == 12840)
+        let wire = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(cfg)) as? [String: Any]
+        )
+        #expect(wire["media"] == nil)
     }
 
     @Test func statusWithUnreadableModemFields() throws {

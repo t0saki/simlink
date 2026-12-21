@@ -1,5 +1,6 @@
 import Foundation
 import SimlinkCore
+import SimlinkMedia
 import Testing
 @testable import Simlink
 
@@ -73,6 +74,39 @@ struct RecordingStoreTests {
         let reopened = RecordingStore(directory: directory)
         #expect(reopened.count == 0)
         #expect(!FileManager.default.fileExists(atPath: partial.path))
+    }
+
+    @Test("通话中被杀掉留下的暂存文件：下次打开时补救成正式录音；没录到声音的、已有正式文件的直接删掉")
+    func recoversSpoolLeftByKilledApp() async throws {
+        let store = RecordingStore(directory: directory)
+        // 和通话中一样：写入端开着、追加了两秒声音，没收尾进程就没了（这里是写入端被丢掉）。
+        do {
+            let writer = RecordingWriter()
+            try writer.begin(url: try store.destination(for: a))
+            let samples = (0..<16_000).map { Int16(6_000 * sin(Double($0) * 2 * .pi * 300 / 8_000)) }
+            samples.withUnsafeBufferPointer { writer.append($0) }
+        }
+        let spool = RecordingWriter.spoolURL(for: try store.destination(for: a))
+        #expect(spool.lastPathComponent == "\(a).recording.caf")
+        #expect(FileManager.default.fileExists(atPath: spool.path))
+        // 一个只有文件头的（刚开始录就被杀）。
+        do {
+            let writer = RecordingWriter()
+            try writer.begin(url: try store.destination(for: b))
+        }
+        // 转了一半的 m4a 照旧删掉。
+        let c = "0f6c1d2e-0000-4000-8000-000000000002"
+        try Data(repeating: 1, count: 50).write(to: try store.destination(for: c))
+
+        let reopened = RecordingStore(directory: directory)
+        await reopened.recovery?.value
+        #expect(reopened.callIDs == [a])
+        #expect(reopened.totalBytes > 1_000)
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        #expect(leftovers == ["\(a).m4a"])
+
+        // 再打开一次：没有可补救的。
+        #expect(RecordingStore(directory: directory).recovery == nil)
     }
 
     @Test("文件名只用通话 ID：拼不出目录外的路径")

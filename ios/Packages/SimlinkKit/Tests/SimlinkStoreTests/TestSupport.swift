@@ -133,7 +133,7 @@ actor FakeGateway: GatewayClient {
     var syncGate: Latch?
     var sendGate: Latch?
     var statusResult: Result<GatewayStatus, GatewayError> = .success(
-        GatewayStatus(modem: ModemStatus(online: true, operatorName: "CMCC", signalBars: 4), serverTimestamp: 1, version: "t"))
+        GatewayStatus(modem: ModemStatus(online: true, operatorName: "EXAMPLE", signalBars: 4), serverTimestamp: 1, version: "t"))
     var configResult: Result<GatewayConfig, GatewayError> = .success(sampleConfig(maxChars: 1000))
 
     /// 设置后游标形如 mock 的 `"<epoch>:<seq>"`，重置服务端时 epoch 换新；nil 时游标就是 seq。
@@ -267,7 +267,7 @@ actor FakeGateway: GatewayClient {
 
 func sampleConfig(maxChars: Int) -> GatewayConfig {
     GatewayConfig(
-        sim: .init(number: "+8613700001111", operatorName: "中国移动"),
+        sim: .init(number: "+8613700001111", operatorName: "示例移动"),
         sip: .init(
             host: "sip.example.com", port: 5061, transport: "tls", domain: "sip.example.com",
             username: "ios", password: "secret", srtp: "sdes", codecs: ["opus"], registerExpires: 120),

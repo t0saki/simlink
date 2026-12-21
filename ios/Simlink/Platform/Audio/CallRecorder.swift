@@ -133,12 +133,20 @@ final class CallRecorder {
     }
 
     /// 通话结束：收尾落盘。没有在录时是空操作。
+    ///
+    /// 采集收尾可能要转码（在后台做），录音在收尾完成后才出现在 `RecordingStore` 里；状态在这里当场回到 `.idle`。
     func finish() {
         generation += 1
         if fileStarted, let callID {
-            capture.end()
-            store.commit(callID)
-            AppLog.audio.info("录音已保存 \(callID.prefix(8), privacy: .public)")
+            let store = store
+            capture.end { saved in
+                if saved {
+                    store.commit(callID)
+                    AppLog.audio.info("录音已保存 \(callID.prefix(8), privacy: .public)")
+                } else {
+                    store.discardUnfinished(callID)
+                }
+            }
         }
         fileStarted = false
         state = .idle

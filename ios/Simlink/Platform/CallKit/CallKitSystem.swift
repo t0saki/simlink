@@ -1,6 +1,7 @@
 import AVFAudio
 import CallKit
 import Foundation
+import os
 
 // 真实的 CXProvider / CXCallController。只做类型转换和线程约束，逻辑都在 `CallKitCallUI`。
 // 代理和回调队列都指定为主队列，所以回调里可以直接 `MainActor.assumeIsolated`。
@@ -149,7 +150,16 @@ extension CallKitCallUI {
     /// 真机用的实例：接上真实的 CXProvider 和 CXCallController。
     static func live() -> CallKitCallUI {
         let provider = SystemCallKitProvider()
-        let adapter = CallKitCallUI(provider: provider, controller: SystemCallKitController())
+        let adapter = CallKitCallUI(
+            provider: provider, controller: SystemCallKitController(),
+            prepareAudioSession: {
+                do {
+                    try SystemAudioSessionBackend.configureCallCategory()
+                } catch {
+                    AppLog.audio.error("报告通话前配置音频会话失败：\((error as NSError).code, privacy: .public)")
+                }
+            }
+        )
         provider.handler = adapter
         return adapter
     }

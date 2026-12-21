@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private var notifications: NotificationCoordinator?
     private var replier: NotificationReplier?
     private var observers: [any NSObjectProtocol] = []
+    /// 正在弹权限请求（通知、麦克风）。弹窗收起时 app 会重新变成活跃，那时不再叠着问。
+    private var isRequestingPermissions = false
 
     private static let log = Logger(subsystem: AppLog.subsystem, category: "launch")
 
@@ -59,6 +61,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             MainActor.assumeIsolated {
                 self?.notifications?.refreshPermission()
                 self?.push.retryIfNeeded()
+                self?.requestMicrophoneIfNeeded()
             }
         })
         Self.log.info("启动完成：\(CallUIMode.usesCallKit ? "CallKit" : "app 内来电界面", privacy: .public)")
@@ -104,9 +107,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             session.onBadgeCountChange = { [weak notifications] in notifications?.setBadgeCount($0) }
             voip?.setEnabled(true)
             notifications?.registerForRemoteNotifications()
-            if case .paired = change, !Self.skipsNotificationPrompt {
-                notifications?.requestPermission()
-            }
+            if case .paired = change { requestPermissionsAfterPairing(session) }
         case .ended:
             push.detach()
             voip?.setEnabled(false)
@@ -114,6 +115,32 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             notifications?.clearBadgeAndDelivered()
         case .notPaired:
             voip?.setEnabled(false)
+        }
+    }
+
+    /// 刚配对成功：先问通知，再问麦克风（系统的权限弹窗一次只能显示一个）。
+    ///
+    /// 麦克风要在第一通电话之前问好：锁屏接听时弹不出权限请求，没有权限的话对方听不到声音。
+    private func requestPermissionsAfterPairing(_ session: Session) {
+        guard !Self.skipsPermissionPrompts else { return }
+        isRequestingPermissions = true
+        let microphone = session.microphone
+        let notifications = notifications
+        Task {
+            await notifications?.requestPermissionAndWait()
+            if microphone.status == .undetermined { _ = await microphone.request() }
+            isRequestingPermissions = false
+        }
+    }
+
+    /// 回到前台时补问麦克风：配对时没问成的，或者在这个版本之前就配对了的。问过的不再弹（系统也不会再弹）。
+    private func requestMicrophoneIfNeeded() {
+        guard !Self.skipsPermissionPrompts, !isRequestingPermissions,
+              let microphone = app.session?.microphone, microphone.status == .undetermined else { return }
+        isRequestingPermissions = true
+        Task {
+            _ = await microphone.request()
+            isRequestingPermissions = false
         }
     }
 
@@ -157,8 +184,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
-    /// 界面测试里系统权限弹窗会挡住点按，用启动参数 `-skipNotificationPrompt YES` 跳过（仅 DEBUG）。
-    private static var skipsNotificationPrompt: Bool {
+    /// 界面测试里系统权限弹窗会挡住点按，用启动参数 `-skipNotificationPrompt YES` 跳过通知和麦克风的权限请求（仅 DEBUG）。
+    private static var skipsPermissionPrompts: Bool {
         #if DEBUG
         UserDefaults.standard.bool(forKey: "skipNotificationPrompt")
         #else

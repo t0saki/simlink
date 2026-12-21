@@ -3,9 +3,9 @@ import Foundation
 /// 对端号码的分类与显示格式化。纯函数，不查通讯录。
 public struct Peer: Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
-        /// 中国大陆手机号。
+        /// 模块所在地编号计划里的手机号。
         case mobile
-        /// 大陆固话或其他可拨打的长号码（400/800、带区号的座机）。
+        /// 该编号计划里的固话或其他可拨打的长号码（400/800、带区号的座机）。
         case landline
         /// 非 +86 的国际号码（`+` 或 `00` 开头）。类型未知，按可拨打、可发短信处理。
         case international
@@ -66,7 +66,7 @@ public struct Peer: Hashable, Sendable {
     }
 
     /// 界面上显示的号码：手机号 3-4-4，固话"区号 + 号码"分组，常见国际号码按国家码分组，其余原样。
-    /// 分组是国内号码的书写习惯，不随界面语言变；只有隐藏号码的叫法跟语言走。
+    /// 分组是该编号计划里号码的书写习惯，不随界面语言变；只有隐藏号码的叫法跟语言走。
     public var displayNumber: String { displayNumber(in: .current) }
 
     public func displayNumber(in language: AppLanguage) -> String {
@@ -87,7 +87,7 @@ public struct Peer: Hashable, Sendable {
         case .landline:
             let s = PeerInput.foldFullwidth(id).trimmingCharacters(in: .whitespaces)
             guard var n = nationalDigits else { return id }
-            // 带国家码的显示成国内拨号形式（补长途冠字 0）；不带的本来就有 0 或是 400/800。
+            // 带国家码的显示成模块所在地的拨号形式（补长途冠字 0）；不带的本来就有 0 或是 400/800。
             if n.hasPrefix("0") { n.removeFirst() }
             let hasTrunk = s.hasPrefix("+86") || Peer.digits(of: s).hasPrefix("0086") || Peer.digits(of: s).hasPrefix("0")
             return Peer.formatLandline(n, trunk: hasTrunk) ?? (hasTrunk ? "0" + n : id)
@@ -108,7 +108,7 @@ public struct Peer: Hashable, Sendable {
         return group("0" + n, sizes: [areaLength + 1, local - 4, 4])
     }
 
-    /// 只分组用户常见的几个国家码；其他国家原样显示，避免分错。
+    /// 只分组几个常见的国家码；其他国家原样显示，避免分错。
     private static func formatInternational(_ s: String) -> String? {
         guard s.hasPrefix("+") else { return nil }
         let d = digits(of: s)

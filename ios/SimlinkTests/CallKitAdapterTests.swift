@@ -70,20 +70,34 @@ private final class ActionLog {
     var actions: [SystemCallAction] = []
 }
 
+/// 每次配置音频会话时，系统那边已经收到了几次报告、几个请求：用来断言"先配置、再报告"。
+private final class AudioPreparationLog {
+    var reportsSoFar: [Int] = []
+    var requestsSoFar: [Int] = []
+}
+
 private struct Fixture {
     let kit: CallKitCallUI
     let provider: FakeProvider
     let controller: FakeController
     let log: ActionLog
+    let audio: AudioPreparationLog
 
     static let id = "c26eaee3-2404-4c2c-be39-a44bc0f511a8"
     static let uuid = UUID(uuidString: id)!
     static let peer: PeerID = "+8613800138000"
 
     init() {
-        provider = FakeProvider()
-        controller = FakeController()
-        kit = CallKitCallUI(provider: provider, controller: controller)
+        let provider = FakeProvider()
+        let controller = FakeController()
+        let audio = AudioPreparationLog()
+        self.provider = provider
+        self.controller = controller
+        self.audio = audio
+        kit = CallKitCallUI(provider: provider, controller: controller, prepareAudioSession: {
+            audio.reportsSoFar.append(provider.reports.count)
+            audio.requestsSoFar.append(controller.requests.count)
+        })
         let log = ActionLog()
         self.log = log
         let stream = kit.actions
@@ -283,6 +297,59 @@ struct CallKitAdapterTests {
         #expect(probe.outcome == nil, "还没接通，不能应答")
         f.kit.reportConnected(callID: id)
         #expect(probe.outcome == "fulfill")
+    }
+
+    @Test("接听请求发给服务端后就 fulfill（不等接通）：系统随即激活音频；之后的接通不再重复应答")
+    func answerFulfilledWhenSent() async throws {
+        let f = Fixture()
+        try await f.incomingCall()
+        let probe = ActionProbe()
+        f.kit.perform(.answer(uuid), actionID: probe.id, responder: probe.responder)
+        await f.until { f.log.actions == [.answer(callID: self.id)] }
+        #expect(probe.outcome == nil, "接听请求还没发出，不能应答")
+        f.kit.reportAnswerSent(callID: id)
+        #expect(probe.outcome == "fulfill")
+        f.kit.reportConnected(callID: id)
+        f.kit.reportAnswerSent(callID: id)
+        #expect(probe.answers == ["fulfill"], "只应答一次")
+        // 接听请求发出后、通话结束前系统再来一次接听动作（app 内接听转成的 CXAnswerCallAction）：当场应答。
+        let again = ActionProbe()
+        f.kit.perform(.answer(uuid), actionID: again.id, responder: again.responder)
+        #expect(again.outcome == "fulfill")
+    }
+
+    @Test("app 内接听：接听请求先发出、系统后执行接听动作时当场 fulfill")
+    func inAppAnswerSentBeforeSystemAction() async throws {
+        let f = Fixture()
+        try await f.incomingCall()
+        f.kit.reportAnswering(callID: id)
+        f.kit.reportAnswerSent(callID: id)
+        let probe = ActionProbe()
+        f.kit.perform(.answer(uuid), actionID: probe.id, responder: probe.responder)
+        #expect(probe.outcome == "fulfill")
+        #expect(f.controller.requests == [.answer(uuid)])
+    }
+
+    @Test("每次向系统报告来电、请求去电之前，先同步配置音频会话的类别")
+    func configuresAudioBeforeReporting() async throws {
+        let f = Fixture()
+        try await f.incomingCall()
+        #expect(f.audio.reportsSoFar == [0], "报告来电之前")
+        f.kit.reportEnded(callID: id, reason: .remoteHangUp)
+
+        let other = UUID()
+        f.kit.preReportIncoming(callID: other.uuidString.lowercased(), peer: peer)
+        #expect(f.audio.reportsSoFar.last == f.provider.reports.count - 1, "预报告之前")
+
+        let third = UUID()
+        f.kit.reportAndEnd(callID: third.uuidString.lowercased(), peer: peer, reason: .missed) {}
+        #expect(f.audio.reportsSoFar.last == f.provider.reports.count - 1, "补报来电之前")
+
+        let outgoing = UUID()
+        let before = f.controller.requests.count
+        try await f.kit.reportOutgoingStarted(callID: outgoing.uuidString.lowercased(), peer: peer)
+        #expect(f.audio.requestsSoFar.last == before, "请求去电之前")
+        #expect(f.audio.reportsSoFar.count == 4)
     }
 
     @Test("接听后没接通就结束：接听动作 fail，系统按未接结束")

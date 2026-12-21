@@ -81,6 +81,79 @@ struct CallAudioTests {
         #expect(backend.activeHistory == [true, false])
     }
 
+    @Test("app 内界面模式：通话到了出声的阶段自己激活，并像 CallKit 的 didActivate 一样报出去；结束时释放并报失效")
+    func inAppModeReportsActivation() {
+        let backend = FakeAudioBackend()
+        let audio = CallAudioSession(backend: backend, managesActivation: true)
+        var managed: [Bool] = []
+        var recorder: [Bool] = []
+        // Session 里这一路是 CallManager.audioSessionDidChange：转给传输层，再转回这里。
+        audio.onManagedActivationChange = { [weak audio] isActive in
+            managed.append(isActive)
+            audio?.audioSessionDidChange(isActive: isActive)
+        }
+        audio.onActivationChange = { recorder.append($0) }
+
+        audio.activateForCallIfManaged()
+        #expect(backend.activeHistory.isEmpty, "没有通话时不激活")
+
+        audio.callDidStart()
+        audio.activateForCallIfManaged()
+        audio.activateForCallIfManaged()
+        #expect(backend.activeHistory == [true])
+        #expect(managed == [true])
+        #expect(recorder == [true])
+        #expect(audio.isCallAudioActive)
+        #expect(audio.prepareForCapture(), "录音直接用已激活的会话")
+        #expect(backend.activeHistory == [true])
+
+        audio.callDidEnd()
+        #expect(backend.activeHistory == [true, false])
+        #expect(managed == [true, false])
+        #expect(!audio.isCallAudioActive)
+    }
+
+    @Test("媒体服务重置：通话中重新设好通话类别并重新套用扬声器；CallKit 模式下不自己激活；没有通话时不动")
+    func mediaServicesResetCallKit() throws {
+        let backend = FakeAudioBackend()
+        let audio = CallAudioSession(backend: backend, managesActivation: false)
+        backend.resetMediaServices()
+        #expect(!backend.isPlayAndRecord, "没有通话时不动会话")
+
+        audio.callDidStart()
+        audio.audioSessionDidChange(isActive: true)
+        try audio.setSpeakerEnabled(true)
+        backend.resetMediaServices()
+        #expect(backend.isPlayAndRecord, "通话中要重新设好类别，引擎才能重建出收得到麦克风的音频单元")
+        #expect(backend.overrides == [true])
+        #expect(backend.activeHistory.isEmpty, "CallKit 模式下激活归系统")
+    }
+
+    @Test("媒体服务重置：app 内界面模式下自己激活过的会话重新激活")
+    func mediaServicesResetInAppMode() {
+        let backend = FakeAudioBackend()
+        let audio = CallAudioSession(backend: backend, managesActivation: true)
+        audio.callDidStart()
+        audio.activateForCallIfManaged()
+        #expect(backend.activeHistory == [true])
+        backend.resetMediaServices()
+        #expect(backend.isPlayAndRecord)
+        #expect(backend.activeHistory == [true, true])
+    }
+
+    @Test("CallKit 模式：不自己激活，也不报激活")
+    func callKitModeDoesNotActivate() {
+        let backend = FakeAudioBackend()
+        let audio = CallAudioSession(backend: backend, managesActivation: false)
+        var managed: [Bool] = []
+        audio.onManagedActivationChange = { managed.append($0) }
+        audio.callDidStart()
+        audio.activateForCallIfManaged()
+        audio.callDidEnd()
+        #expect(backend.activeHistory.isEmpty)
+        #expect(managed.isEmpty)
+    }
+
     @Test("回放：通话中不回放；电话进来后结束回放不释放会话")
     func playback() {
         let backend = FakeAudioBackend()

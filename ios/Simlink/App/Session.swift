@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SimlinkCallTransport
 import SimlinkCalls
 import SimlinkCore
 import SimlinkStore
@@ -20,6 +21,8 @@ final class Session {
     let sync: SyncEngine
     let messages: MessageService
     let calls: CallManager
+    /// 通话传输层：按网关的能力走通话通道或 mock 的假信令（`CallPath`）。
+    let callTransport: CallPathTransport
     let drafts: DraftStore
     /// 通话音频会话：类别、扬声器、输出路由。
     let audio: CallAudioSession
@@ -31,7 +34,7 @@ final class Session {
 
     /// 缓存的网关状态（含模块状态）；从没取到过为 nil。
     private(set) var gatewayStatus: GatewayStatus?
-    /// 缓存的网关配置（SIP 密码已置空）；从没取到过为 nil。
+    /// 缓存的网关配置；从没取到过为 nil。
     private(set) var gatewayConfig: GatewayConfig?
     private(set) var syncState: SyncEngine.State = .idle(lastSuccess: nil)
     private(set) var connectionState: GatewayEventStream.ConnectionState = .stopped
@@ -52,6 +55,8 @@ final class Session {
     /// 两个计数都从库里读到过才算数：否则会先把推送设好的角标清成 0。
     @ObservationIgnored private var didLoadUnreadCount = false
     @ObservationIgnored private var didLoadMissedCount = false
+    /// 库里缓存的网关配置已经读过一次（读到 nil 也算）。判定通话路径时据此决定要不要等。
+    @ObservationIgnored private var didLoadGatewayConfig = false
 
     @ObservationIgnored private var observers: [Task<Void, Never>] = []
     @ObservationIgnored private let modem = ModemAvailability()
@@ -108,11 +113,17 @@ final class Session {
         messages = MessageService(client: client, database: database)
         drafts = DraftStore(database: database)
 
+        let channel = GatewayCallTransport(credentials: credentials, fallback: client)
+        let transport = CallPathTransport(
+            channel: channel,
+            mock: SimulatedCallTransport(signaling: client, events: events)
+        )
+        callTransport = transport
         let audio = CallAudioSession(backend: dependencies.backend, managesActivation: dependencies.managesActivation)
         let recordings = RecordingStore(directory: dependencies.recordingsDirectory)
         let recorder = CallRecorder(
             store: recordings,
-            capture: dependencies.capture,
+            capture: dependencies.makeCapture(transport),
             microphone: dependencies.microphone,
             prepareAudio: { [weak audio] in audio?.prepareForCapture() ?? false },
             isInForeground: dependencies.isInForeground,
@@ -127,7 +138,7 @@ final class Session {
         let calls = CallManager(
             client: client,
             events: events,
-            transport: Self.makeCallTransport(client: client, events: events),
+            transport: transport,
             systemUI: systemUI,
             audioRoute: audio,
             availability: { modem.availability }
@@ -135,21 +146,51 @@ final class Session {
         self.calls = calls
         audio.onSpeakerRouteChange = { [weak calls] isOn in calls?.audioRouteDidChange(isSpeakerOn: isOn) }
         audio.onActivationChange = { [weak recorder] isActive in recorder?.audioSessionDidChange(isActive: isActive) }
+        // app 内界面模式下自己激活的会话也经 CallManager 转给传输层，音频引擎才会启动（CallKit 模式下由 didActivate 触发）。
+        audio.onManagedActivationChange = { [weak calls] isActive in calls?.audioSessionDidChange(isActive: isActive) }
         calls.onCallEnded = { [weak self] call in self?.callDidEnd(call) }
+        transport.resolvePath = { [weak self] in await self?.resolveCallPath() ?? .callChannel }
+        // 通话通道连不上、HTTP 接口也回 401：设备已被撤销。密封模式下事件流不会回 401，靠这里及时回到配对界面。
+        channel.onCredentialsRejected = { [weak self] in self?.reportUnauthorized() }
         startObserving()
         observeLiveCall()
         observeCurrentCall()
     }
 
-    /// 接真实 SIP 栈（linphone）时替换这里；这一轮用 mock 的假信令通道。
-    private static func makeCallTransport(client: HTTPGatewayClient, events: GatewayEventStream) -> any CallTransport {
-        SimulatedCallTransport(signaling: client, events: events)
+    // MARK: - 通话路径
+
+    /// 新的一通电话走哪条路（规则见 `CallPath.resolve`）。
+    ///
+    /// 配置一般早就在库里（配对时先取配置再进主界面）。VoIP 推送冷启动时来电可能比库的观察流早几毫秒，
+    /// 所以还没读到时最多等 1 秒；库里确实没有（配对时没取到）就现取一次。都拿不到时按真实网关处理。
+    /// 密封配对不用等：mock 没有密封模式。
+    private func resolveCallPath() async -> CallPath {
+        if let path = CallPath.resolve(isSealed: credentials.isSealed, config: gatewayConfig) { return path }
+        for _ in 0..<20 where !didLoadGatewayConfig {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        if let path = CallPath.resolve(isSealed: credentials.isSealed, config: gatewayConfig) { return path }
+        let client = client
+        let fetched = await Self.withTimeLimit(.seconds(3)) { try? await client.config() } ?? nil
+        guard let fetched, !isShutDown else { return .callChannel }
+        try? await database.saveGatewayConfig(fetched)
+        return CallPath.resolve(isSealed: credentials.isSealed, config: fetched) ?? .callChannel
+    }
+
+    /// 这通电话走的路；还没交给传输层的按缓存的配置推测。
+    func callPath(for callID: String) -> CallPath {
+        callTransport.path(for: callID)
+            ?? CallPath.resolve(isSealed: credentials.isSealed, config: gatewayConfig)
+            ?? .callChannel
     }
 
     // MARK: - 便捷属性
 
-    /// 设置页显示的网关地址。
+    /// 设置页显示的网关地址：只有主机名和端口。密封模式的根地址路径里有 phone-secret，不能显示出来（截图会泄露）。
     var gatewayHost: String { credentials.baseURL.displayHost }
+
+    /// 这次配对是端到端加密的（配对链接带 `k`，transport.md 第 4、7 节）。
+    var isEndToEndSealed: Bool { credentials.isSealed }
 
     var modemStatus: ModemStatus? { gatewayStatus?.modem }
 
@@ -215,7 +256,7 @@ final class Session {
 
     // MARK: - 前后台
 
-    /// 回到前台：恢复数据库、连事件流、同步、恢复没发完的短信、确保 SIP 已注册。
+    /// 回到前台：恢复数据库、连事件流、同步、恢复没发完的短信、确认通话传输层可用、重读麦克风权限。
     func enterForeground() {
         guard !isShutDown else { return }
         if isForeground {
@@ -224,6 +265,8 @@ final class Session {
             return
         }
         isForeground = true
+        // 可能刚从系统设置里改了麦克风权限回来。
+        microphone.refresh()
         AppDatabase.resumeAll()
         spawn { await $0.sync.start() }
         if case .waitingToReconnect = events.state {
@@ -240,12 +283,12 @@ final class Session {
             do {
                 try await session.calls.ensureRegistered()
             } catch {
-                AppLog.session.error("SIP 注册失败：\(ErrorText.describe(error), privacy: .public)")
+                AppLog.session.error("通话传输层不可用：\(ErrorText.describe(error), privacy: .public)")
             }
         }
     }
 
-    /// 进后台：没有通话时停事件流、注销 SIP、挂起数据库（避免 0xDEAD10CC）。
+    /// 进后台：没有通话时停事件流、注销通话传输层、挂起数据库（避免 0xDEAD10CC）。
     /// 有通话时什么都不做，等通话结束后在 `callDidEnd` 里再收尾。
     func enterBackground() {
         guard isForeground, !isShutDown else { return }
@@ -255,7 +298,7 @@ final class Session {
     }
 
     /// VoIP 推送把来电交给 `CallManager` 之前调用。app 在后台时事件流是停的，
-    /// 而 INVITE（mock 里是事件流的 `mock.sip`）和对方挂断都要靠它送达，所以先连上。
+    /// 而通话记录的变化（对方挂断、别处接听）要靠它送达，mock 的假信令（`mock.sip`）也走它，所以先连上。
     func prepareForIncomingCall() {
         guard !isShutDown, !isForeground else { return }
         AppDatabase.resumeAll()
@@ -329,7 +372,7 @@ final class Session {
         }
     }
 
-    /// 后台时有通话变成进行中，事件流必须连着（mock 的 INVITE、对方挂断都靠它）。
+    /// 后台时有通话变成进行中，事件流必须连着（通话记录的变化、mock 的假信令都靠它）。
     /// VoIP 推送会先叫醒事件流，但上一通刚结束、后台收尾已经停掉事件流时，
     /// 事件流里已排着的下一通来电不经推送就进来了（真机上连续两通时遇到过）。
     private func observeLiveCall() {
@@ -365,6 +408,12 @@ final class Session {
     private func currentCallMayHaveChanged() {
         guard !isShutDown else { return }
         let call = calls.current
+        if let call, Self.needsCallAudio(call.phase), callPath(for: call.id) == .callChannel {
+            // app 内界面模式：没有 CallKit 替我们激活会话，到了要出声的阶段自己激活（CallKit 模式下是空操作）。
+            // mock 的假信令没有声音，不碰会话（和以前一样，界面测试里也不会因此弹麦克风权限）。
+            audio.callDidStart()
+            audio.activateForCallIfManaged()
+        }
         let connected = call?.phase == .active ? call?.id : nil
         if connected != connectedCallID {
             connectedCallID = connected
@@ -375,6 +424,14 @@ final class Session {
             }
         }
         observeCurrentCall()
+    }
+
+    /// 去电发出后、来电接听后才收发声音；来电振铃时还不需要（和 CallKit 激活会话的时机一致）。
+    private static func needsCallAudio(_ phase: CallPhase) -> Bool {
+        switch phase {
+        case .dialing, .remoteRinging, .connecting, .active: true
+        case .incomingRinging, .ended: false
+        }
     }
 
     private func callDidEnd(_ call: CallSession) {
@@ -513,7 +570,10 @@ final class Session {
             session.didLoadMissedCount = true
             session.updateBadge()
         }
-        observe({ database.observeGatewayConfig() }) { $0.gatewayConfig = $1 }
+        observe({ database.observeGatewayConfig() }) { session, config in
+            session.gatewayConfig = config
+            session.didLoadGatewayConfig = true
+        }
         observe({ database.observeGatewayStatus() }) { session, status in
             session.gatewayStatus = status
             session.modem.status = status?.modem

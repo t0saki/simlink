@@ -25,7 +25,7 @@ struct CallKitCallUpdate: Equatable {
             handle = nil
             callerName = Peer(peer).displayNumber
         case nil:
-            // INVITE 先于号码到达，稍后用 reportPeerUpdated 补上。
+            // 来电先于号码到达（还在向网关补查），稍后用 reportPeerUpdated 补上。
             handle = nil
             callerName = localized("Simlink 来电")
         }
@@ -116,9 +116,11 @@ final class CallKitCallUI: SystemCallUI, IncomingCallPreReporting {
         /// 系统对 reportNewIncomingCall 的答复；nil 表示还没答复。去电恒为成功。
         var reportResult: Result<Void, CallKitFailure>?
         var reportWaiters: [CheckedContinuation<Void, any Error>] = []
-        /// 等接通才应答的接听动作，以及它的 CXAction UUID（超时时对得上）。
+        /// 还没应答的接听动作，以及它的 CXAction UUID（超时时对得上）。接听请求发给服务端后（或接通时）应答。
         var pendingAnswer: (actionID: UUID, responder: CallKitActionResponder)?
         var isConnected = false
+        /// 接听请求已经发给服务端（`reportAnswerSent`）。
+        var isAnswerSent = false
         /// 去电：等系统执行我们请求的 CXStartCallAction。
         var awaitingStartAction = false
         /// 本机结束、已请求 CXEndCallAction：系统随后执行它时不再转给 `CallManager`。
@@ -137,12 +139,20 @@ final class CallKitCallUI: SystemCallUI, IncomingCallPreReporting {
 
     private let provider: any CallKitProviding
     private let controller: any CallKitControlling
+    /// 把音频会话配成通话用的类别。每次向系统报告来电、请求去电之前同步调用：
+    /// 系统随后激活会话时类别已经对了，`didActivate` 才会可靠地到来（Apple DTS 给的做法）。
+    private let prepareAudioSession: @MainActor () -> Void
     private var calls: [UUID: Call] = [:]
     private var continuation: AsyncStream<SystemCallAction>.Continuation?
 
-    init(provider: any CallKitProviding, controller: any CallKitControlling) {
+    init(
+        provider: any CallKitProviding,
+        controller: any CallKitControlling,
+        prepareAudioSession: @escaping @MainActor () -> Void = {}
+    ) {
         self.provider = provider
         self.controller = controller
+        self.prepareAudioSession = prepareAudioSession
     }
 
     /// 每次读取都换一条新流、结束旧的：适配器全进程只有一个，而每次配对都会建一个新的 `CallManager` 来接手。
@@ -194,6 +204,7 @@ final class CallKitCallUI: SystemCallUI, IncomingCallPreReporting {
             return
         }
         let provider = provider
+        prepareAudioSession()
         provider.reportNewIncomingCall(with: uuid, update: CallKitCallUpdate(peer: peer)) { failure in
             if let failure {
                 Self.log.error("补报来电被系统拒绝：\(failure.domain, privacy: .public) \(failure.code, privacy: .public)")
@@ -255,6 +266,7 @@ final class CallKitCallUI: SystemCallUI, IncomingCallPreReporting {
         call.reportResult = .success(())
         call.awaitingStartAction = true
         calls[uuid] = call
+        prepareAudioSession()
         let failure: CallKitFailure? = await withCheckedContinuation { continuation in
             controller.request(.start(uuid, handle: peer)) { continuation.resume(returning: $0) }
         }
@@ -279,10 +291,17 @@ final class CallKitCallUI: SystemCallUI, IncomingCallPreReporting {
         case .outgoing:
             provider.reportOutgoingCall(with: uuid, connectedAt: nil)
         case .incoming:
-            // 接听动作等到真正接通才应答：之前应答的话系统界面会显示已接通，其实还在等 INVITE。
-            call.pendingAnswer?.responder.fulfill()
-            call.pendingAnswer = nil
+            // 一般已经在 reportAnswerSent 时应答过了；没走那一步的实现在这里兜底。
+            fulfillPendingAnswer(call)
         }
+    }
+
+    func reportAnswerSent(callID: String) {
+        guard let (_, call) = lookUp(callID), call.direction == .incoming else { return }
+        // 接听请求已经发给服务端：现在就应答接听动作，系统随即激活音频会话，和服务端让模块接听同时进行
+        // （transport.md 6.2）。在此之前不应答：系统界面会显示已接通，其实通道还没对上。
+        call.isAnswerSent = true
+        fulfillPendingAnswer(call)
     }
 
     func reportMuted(callID: String, isMuted: Bool) {
@@ -315,7 +334,7 @@ final class CallKitCallUI: SystemCallUI, IncomingCallPreReporting {
 
     // MARK: - 系统发来的动作
 
-    /// 执行一个 CXAction。每条路径都恰好 fulfill 或 fail 一次（接听留到接通或结束时）。
+    /// 执行一个 CXAction。每条路径都恰好 fulfill 或 fail 一次（接听留到接听请求发出、接通或结束时）。
     func perform(_ action: CallKitProviderAction, actionID: UUID, responder: CallKitActionResponder) {
         switch action {
         case .start(let uuid):
@@ -333,7 +352,7 @@ final class CallKitCallUI: SystemCallUI, IncomingCallPreReporting {
                 responder.fail()
                 return
             }
-            if call.isConnected {
+            if call.isConnected || call.isAnswerSent {
                 responder.fulfill()
                 return
             }
@@ -405,6 +424,7 @@ final class CallKitCallUI: SystemCallUI, IncomingCallPreReporting {
 
     private func reportToSystem(_ uuid: UUID, _ call: Call) {
         calls[uuid] = call
+        prepareAudioSession()
         provider.reportNewIncomingCall(with: uuid, update: CallKitCallUpdate(peer: call.peer)) { [weak self] failure in
             guard let self else { return }
             if let failure {
@@ -434,6 +454,11 @@ final class CallKitCallUI: SystemCallUI, IncomingCallPreReporting {
         call.reportWaiters.removeAll()
         let delivered = (call.reportResult ?? fallback).mapError { $0 as any Error }
         for waiter in waiters { waiter.resume(with: delivered) }
+    }
+
+    private func fulfillPendingAnswer(_ call: Call) {
+        call.pendingAnswer?.responder.fulfill()
+        call.pendingAnswer = nil
     }
 
     private func answerFailed(_ call: Call) {

@@ -47,7 +47,7 @@ nonisolated enum CallRecordText {
         }
     }
 
-    /// 复制到剪贴板的号码：国内拨号形式、不带空格。隐藏号码返回 nil。
+    /// 复制到剪贴板的号码：模块所在地的拨号形式（补长途冠字 0）、不带空格。隐藏号码返回 nil。
     static func copyableNumber(_ peer: Peer) -> String? {
         guard peer.kind != .hidden else { return nil }
         return peer.displayNumber.filter { $0 != " " }

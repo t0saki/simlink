@@ -44,7 +44,7 @@ final class EnglishSmokeUITests: XCTestCase {
         // 确认框里的按钮和触发它的那一行同名；按位置点，免得 XCUITest 把它当成列表里的那一行去滚动。
         confirmButton("Unpair", notAt: row).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
-        XCTAssertTrue(app.staticTexts["Connect to Your Home Gateway"].waitForExistence(timeout: 10), "没有回到配对页")
+        XCTAssertTrue(app.staticTexts["Connect to Your Gateway"].waitForExistence(timeout: 10), "没有回到配对页")
         XCTAssertTrue(app.buttons["Scan Pairing QR Code"].exists)
         XCTAssertTrue(app.staticTexts["Paste Pairing Link"].exists)
         assertNoChinese(app.buttons, app.staticTexts, app.navigationBars, screen: "配对页")

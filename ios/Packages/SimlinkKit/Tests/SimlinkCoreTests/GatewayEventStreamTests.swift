@@ -15,9 +15,9 @@ struct GatewayEventMappingTests {
     }
 
     @Test func modemStatus() {
-        let data = #"{"modem": {"online": false, "operator": "CHINA MOBILE", "rat": "LTE", "signal_bars": 4, "ims_registered": true, "in_call": false}}"#
+        let data = #"{"modem": {"online": false, "operator": "EXAMPLE MOBILE", "rat": "LTE", "signal_bars": 4, "ims_registered": true, "in_call": false}}"#
         #expect(GatewayEventStream.map(E(event: "status", data: data))
-                == .modem(ModemStatus(online: false, operatorName: "CHINA MOBILE", rat: "LTE", signalBars: 4, imsRegistered: true)))
+                == .modem(ModemStatus(online: false, operatorName: "EXAMPLE MOBILE", rat: "LTE", signalBars: 4, imsRegistered: true)))
     }
 
     @Test func call() throws {

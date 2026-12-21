@@ -208,6 +208,30 @@ struct CallRecorderTests {
         #expect(capture.calls.last == .pause)
     }
 
+    @Test("收尾在后台做：状态当场回到空闲，收尾完成后才出现在列表里")
+    func finishCompletesLater() async {
+        capture.holdsEnd = true
+        let recorder = makeRecorder()
+        await recorder.start(callID: callID)
+        recorder.finish()
+        #expect(recorder.state == .idle)
+        #expect(recorder.callID == nil)
+        #expect(!store.contains(callID))
+        capture.completeEnd()
+        #expect(store.contains(callID))
+    }
+
+    @Test("收尾时没录成（一路声音都没收到）：不出现在列表里，也不留半成品")
+    func finishWithoutAudio() async {
+        capture.failsToSave = true
+        let recorder = makeRecorder()
+        await recorder.start(callID: callID)
+        recorder.finish()
+        #expect(!store.contains(callID))
+        let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: store.directory.path)) ?? []
+        #expect(leftovers.isEmpty)
+    }
+
     @Test("采集开不起来：给出原因，不留空文件")
     func captureFails() async {
         capture.beginError = FakeFailure()

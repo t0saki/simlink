@@ -44,6 +44,11 @@ targets:
         product: SimlinkStore
       - package: SimlinkKit
         product: SimlinkCalls
+      # 通话通道（GatewayCallTransport）和通话音频（引擎、录音写入）。
+      - package: SimlinkKit
+        product: SimlinkCallTransport
+      - package: SimlinkKit
+        product: SimlinkMedia
       # 通知服务扩展，嵌进 app 的 PlugIns。
       - target: SimlinkNotificationService
     settings:
@@ -98,7 +103,7 @@ targets:
         NSLocalNetworkUsageDescription: Used during development to connect to a gateway on your local network.
         NSCameraUsageDescription: Used to scan the pairing QR code on your gateway.
         NSContactsUsageDescription: Used to show phone numbers as names from your contacts. Numbers and contacts never leave this device.
-        NSMicrophoneUsageDescription: Used to make calls through the SIM card at home.
+        NSMicrophoneUsageDescription: Used to make calls through the SIM card in your gateway.
         UIBackgroundModes: [audio, voip]
         UILaunchScreen: {}
         UIApplicationSceneManifest:

@@ -312,29 +312,67 @@ public struct GatewayConfig: Codable, Hashable, Sendable {
         }
     }
 
+    /// 通话通道的音频参数（docs/api.md 2.5、transport.md 6.5）。实际用的编码和帧长以通道 `state` 消息为准。
+    public struct Media: Codable, Hashable, Sendable {
+        public var codecs: [String]
+        /// 每帧毫秒数。
+        public var ptime: Int
+
+        public static let defaultCodecs = ["pcmu"]
+        public static let defaultPtime = 20
+
+        public init(codecs: [String] = Media.defaultCodecs, ptime: Int = Media.defaultPtime) {
+            self.codecs = codecs
+            self.ptime = ptime
+        }
+
+        /// 字段缺省或为 null 时按 `["pcmu"]`、20。
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            codecs = try c.decodeIfPresent([String].self, forKey: .codecs) ?? Self.defaultCodecs
+            ptime = try c.decodeIfPresent(Int.self, forKey: .ptime) ?? Self.defaultPtime
+        }
+    }
+
     public var sim: SIM
-    public var sip: SIP
+    /// 旧版（SIP）网关和 mock 才有；新网关不再发（transport.md 6.5），为 nil。
+    public var sip: SIP?
+    /// 新网关的通话通道参数；旧版网关、mock 没有这一块时为 nil。
+    public var media: Media?
     public var limits: Limits
     public var features: Features
 
-    public init(sim: SIM, sip: SIP, limits: Limits, features: Features) {
+    public init(sim: SIM, sip: SIP? = nil, media: Media? = nil, limits: Limits, features: Features) {
         self.sim = sim
         self.sip = sip
+        self.media = media
         self.limits = limits
         self.features = features
     }
 
     enum CodingKeys: String, CodingKey {
-        case sim, sip, limits, features
+        case sim, sip, media, limits, features
     }
 
-    /// `sip` 必须有；其余整块缺省或为 null 时用默认值，不让一个读不到的字段拖垮整份配置（docs/api.md 2.5）。
+    /// 每一块都可以缺省或为 null：缺省时用默认值（`sip`、`media` 为 nil），
+    /// 不让一个读不到的字段拖垮整份配置（docs/api.md 2.5）。
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sim = try c.decodeIfPresent(SIM.self, forKey: .sim) ?? SIM()
-        sip = try c.decode(SIP.self, forKey: .sip)
+        sip = try c.decodeIfPresent(SIP.self, forKey: .sip)
+        media = try c.decodeIfPresent(Media.self, forKey: .media)
         limits = try c.decodeIfPresent(Limits.self, forKey: .limits) ?? Limits()
         features = try c.decodeIfPresent(Features.self, forKey: .features) ?? Features()
+    }
+
+    /// 缓存时省掉为 nil 的块，和服务端的形状一致。
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(sim, forKey: .sim)
+        try c.encodeIfPresent(sip, forKey: .sip)
+        try c.encodeIfPresent(media, forKey: .media)
+        try c.encode(limits, forKey: .limits)
+        try c.encode(features, forKey: .features)
     }
 }
 
@@ -424,19 +462,33 @@ public struct GatewayStatus: Codable, Hashable, Sendable {
 // MARK: - 设备与凭据
 
 /// 配对后拿到的全部凭据。整体存进 Keychain。
+///
+/// 两把 Noise 密钥都没有是明文模式（和以前完全一样）；都有是密封模式（docs/transport.md 第 4、7 节），
+/// 这时 `baseURL` 是 edge 上的根地址，请求、事件流透明地走 Noise。
+/// 旧版本存下的凭据没有这两个字段，照样能解出来（就是明文模式）。
 public struct Credentials: Codable, Hashable, Sendable {
     /// 网关小服务的根地址，如 `https://gw.example.com:8443`。来自配对链接，不写死。
+    /// 密封模式下是 edge 上的 `https://<host>/a/<phone-secret>`。
     public var baseURL: URL
     public var deviceID: String
     public var token: String
     /// 推送正文加密用的对称密钥（base64，32 字节）。
     public var pushKey: String
+    /// home 的 Noise 静态公钥（32 字节，来自配对链接的 `k`）。明文模式为 nil。
+    public var homePublicKey: Data?
+    /// 本设备的 Noise 静态私钥（32 字节，配对前生成）。它就是密封模式下的设备身份，绝不能进日志。
+    public var devicePrivateKey: Data?
 
-    public init(baseURL: URL, deviceID: String, token: String, pushKey: String) {
+    public init(
+        baseURL: URL, deviceID: String, token: String, pushKey: String,
+        homePublicKey: Data? = nil, devicePrivateKey: Data? = nil
+    ) {
         self.baseURL = baseURL
         self.deviceID = deviceID
         self.token = token
         self.pushKey = pushKey
+        self.homePublicKey = homePublicKey
+        self.devicePrivateKey = devicePrivateKey
     }
 }
 
