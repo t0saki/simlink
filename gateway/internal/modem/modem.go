@@ -19,6 +19,11 @@ var (
 	ErrOffline = errors.New("modem: offline")          // port gone, not registered, or IMS not registered for voice
 	ErrBusy    = errors.New("modem: call in progress") // a second call was requested
 	ErrNoCall  = errors.New("modem: no call")          // answer/hangup/dtmf without a call
+
+	// SendSMS failures after the network may already have something. A
+	// caller must not send such a message again on its own.
+	ErrSMSUnconfirmed = errors.New("modem: sms may have been sent") // a part was handed over, its result never came
+	ErrSMSPartlySent  = errors.New("modem: sms only partly sent")   // earlier parts were accepted, a later one was not
 )
 
 // Status is a snapshot of the module. Fields the module could not report are
@@ -128,6 +133,13 @@ type Modem interface {
 	// SendSMS submits one message, splitting it into parts as needed, and
 	// returns once the network has accepted every part. It may take tens of
 	// seconds. The context cancels waiting, not a part already handed over.
+	// A failure once a part has been handed over is ErrSMSUnconfirmed; a
+	// later part failing after earlier ones were accepted is
+	// ErrSMSPartlySent. When ctx is cancelled or times out, the context's
+	// error is returned as is: a part may already have been handed to the
+	// module, or may still be handed to it after SendSMS has returned, so
+	// the caller must treat the message as possibly sent. Any other error
+	// means nothing was sent.
 	SendSMS(ctx context.Context, to, text string) error
 
 	// DeleteSMS removes the stored part p, but only while its slot (p.Store,

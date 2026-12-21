@@ -23,10 +23,30 @@ type callState struct {
 	misses    int // consecutive AT+CLCC polls without our call
 	started   time.Time
 
+	// Incoming: clipSeen is set once +CLIP said who calls (or that the
+	// number is withheld); until then and until holdUntil, the first
+	// announcement of a call without a number waits for it.
+	clipSeen  bool
+	holdUntil time.Time
+
+	audioFailed bool // the PCM pump died during the call; we hang up
+
 	pump    *audioPump
 	pcm     Port
 	audioOn bool // AT+QPCMV=1,0 is in effect for this call
 }
+
+// ringNumberWait bounds how long the first report of an incoming call
+// without a number waits for one. RING can come before +CLIP, and the
+// AT+CLCC that follows RING may list the call before it has a number; the
+// ringing event is what the one VoIP push is made from, so it should carry
+// the number when the module is only a moment late with it. A call that
+// really has no caller id is announced after this wait at the latest.
+const ringNumberWait = 300 * time.Millisecond
+
+// hangupAttempts is how many times AT+CHUP is tried for one hangup while
+// the module still lists the call; the tries are Config.CallPollSlow apart.
+const hangupAttempts = 4
 
 // errInvalidNumber is deliberately free of the number itself.
 var errInvalidNumber = errors.New("ec20: invalid number")
@@ -50,6 +70,27 @@ func (d *Driver) emitLocked(c *callState) {
 	d.events.push(modem.CallEvent{Call: c.call})
 }
 
+// holdRingLocked starts the wait for the number of a new incoming call that
+// was reported without one, and announces the call when the wait is over
+// unless something announced it first.
+func (d *Driver) holdRingLocked(c *callState) {
+	c.holdUntil = time.Now().Add(ringNumberWait)
+	time.AfterFunc(ringNumberWait, func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.call == c && !c.announced && !c.ending {
+			d.emitLocked(c)
+		}
+	})
+}
+
+// ringHeldLocked reports whether c's first announcement still waits for
+// its number.
+func (c *callState) ringHeldLocked() bool {
+	return c.call.Incoming && !c.announced && c.call.State == modem.CallRinging &&
+		c.call.Number == "" && !c.clipSeen && time.Now().Before(c.holdUntil)
+}
+
 func (d *Driver) setCallLocked(c *callState) {
 	d.call = c
 	d.setStatusLocked(func(st *modem.Status) { st.InCall = c != nil })
@@ -67,18 +108,25 @@ func (s *session) onRing(number string, haveNumber bool) {
 		s.log.Info("ec20: incoming call", "number", MaskNumber(number))
 		if haveNumber {
 			c.call.Number = number
+			c.clipSeen = true
 			d.emitLocked(c)
 		} else {
 			// RING carries no number and +CLIP may follow; an immediate
-			// AT+CLCC tells us either way before we announce the call.
+			// AT+CLCC may have it, and the announcement waits a moment
+			// for either (ringNumberWait).
+			d.holdRingLocked(c)
 			s.kickCall()
 		}
 		return
 	}
-	if !c.call.Incoming || c.ending || c.call.State != modem.CallRinging {
-		return // a waiting second call, or the tail of ours
+	if !c.call.Incoming || c.ending || c.call.State != modem.CallRinging || !haveNumber {
+		return // a waiting second call, the tail of ours, or a repeated RING
 	}
-	if haveNumber && (!c.announced || c.call.Number != number) {
+	c.clipSeen = true
+	if number == "" {
+		number = c.call.Number // a +CLIP without a number never erases one we have
+	}
+	if !c.announced || c.call.Number != number {
 		c.call.Number = number
 		d.emitLocked(c)
 	}
@@ -102,7 +150,11 @@ func (s *session) onCallInfo(e callEntry) {
 			}
 			d.setCallLocked(c)
 			s.log.Info("ec20: incoming call", "number", MaskNumber(e.number))
-			d.emitLocked(c)
+			if e.number == "" {
+				d.holdRingLocked(c) // +CLIP may still bring the number
+			} else {
+				d.emitLocked(c)
+			}
 		}
 		return
 	}
@@ -159,6 +211,9 @@ func (s *session) applyStatLocked(c *callState, stat int, number string) {
 		if s.scanPending.Load() {
 			s.kickScan()
 		}
+	}
+	if c.ringHeldLocked() {
+		return // announced when the number comes or the wait is over
 	}
 	s.d.emitLocked(c)
 }
@@ -217,10 +272,15 @@ func (s *session) finishCall(c *callState) {
 		return // the session ended first and reported the call
 	}
 	c.call.Detail = c.cause
+	if c.audioFailed {
+		c.call.Detail = "audio failed; " + c.cause
+	}
 	if ceer != "" {
 		c.call.Detail += "; CEER " + ceer
 	}
 	switch {
+	case c.audioFailed:
+		c.call.Reason = modem.EndFailed
 	case c.hungUp:
 		c.call.Reason = modem.EndLocal
 	case c.cause == "BUSY":
@@ -264,10 +324,24 @@ func (s *session) callLoop(ctx context.Context) {
 		}
 		d.mu.Unlock()
 		if !poll {
+			// Without confirmed URCs an incoming call shows only in AT+CLCC.
+			// The timer runs whenever the port is unconfirmed, also while a
+			// call is being set up or wound down: nothing kicks this loop when
+			// the call is cleared (finishCall, a Dial abort, ...), so pollIdle
+			// checks for itself that no call is tracked.
+			var idle <-chan time.Time
+			if s.urcBlind.Load() {
+				timer.Reset(s.d.cfg.CallPollIdle)
+				idle = timer.C
+			}
 			select {
 			case <-ctx.Done():
 				return
+			case <-idle:
+				s.pollIdle(ctx)
+				continue
 			case <-s.callKick:
+				timer.Stop()
 				// A kick means "look now": poll at once if there is a call.
 				s.pollCalls(ctx)
 				continue
@@ -310,6 +384,10 @@ func (s *session) pollCalls(ctx context.Context) {
 		if (e.dir == 1) != c.call.Incoming {
 			continue
 		}
+		// Matching stays on direction and id only. couldBe's number and
+		// state rules are not applied here: how the module lists an
+		// answered call (number format, a stat that lags behind ATA) is
+		// unmeasured, and a wrong "not ours" would end a call that is up.
 		if c.id == 0 || c.id == e.id {
 			found = e
 			break
@@ -319,7 +397,7 @@ func (s *session) pollCalls(ctx context.Context) {
 		c.misses++
 		if c.misses >= 2 {
 			s.endCallLocked(c, "gone")
-		} else if c.call.Incoming && !c.announced {
+		} else if c.call.Incoming && !c.announced && !c.ringHeldLocked() {
 			d.emitLocked(c) // do not hold back a ringing call for long
 		}
 		return
@@ -327,6 +405,30 @@ func (s *session) pollCalls(ctx context.Context) {
 	c.misses = 0
 	c.id = found.id
 	s.applyStatLocked(c, found.stat, found.number)
+}
+
+// pollIdle looks for a new incoming call in AT+CLCC, for when the module's
+// URCs may not reach the AT port.
+func (s *session) pollIdle(ctx context.Context) {
+	if !s.ready.Load() {
+		return
+	}
+	s.d.mu.Lock()
+	busy := s.d.call != nil
+	s.d.mu.Unlock()
+	if busy {
+		return // pollCalls follows a tracked call; an ending one is let finish
+	}
+	lines, err := s.eng.Do(ctx, request{cmd: "AT+CLCC", prio: prioCallPoll, timeout: 3 * time.Second})
+	if err != nil {
+		return
+	}
+	for _, e := range parseCLCC(lines) {
+		if e.mode == 0 && e.dir == 1 && (e.stat == 4 || e.stat == 5) {
+			s.onCallInfo(e) // starts the call unless one exists by now
+			return
+		}
+	}
 }
 
 // startAudio opens the PCM path for c: open and flush the port, switch the
@@ -353,6 +455,7 @@ func (s *session) startAudio(ctx context.Context, c *callState) error {
 	if d.call == c && !c.ending {
 		c.pump, c.pcm, c.audioOn = pump, pcm, true
 		d.mu.Unlock()
+		go s.watchAudio(c, pump)
 		return nil
 	}
 	// The call ended while we were opening its audio. Unless another call
@@ -370,6 +473,47 @@ func (s *session) startAudio(ctx context.Context, c *callState) error {
 	pump.stop()
 	pcm.Close()
 	return modem.ErrNoCall
+}
+
+// watchAudio ends c when its audio pump dies on a port error while the AT
+// port is still up (the PCM interface alone went away or failed): a call
+// nobody can hear or speak in is hung up rather than left up and silent,
+// and it ends as failed (EndFailed). The PCM port is not reopened mid-call.
+// A pump stopped on purpose (the call ending, stopAudio) never counts, and
+// losing the whole device is left to the session's end (EndModemLost):
+// the AT port fails at the same moment, so the wait below sees the session
+// end first.
+func (s *session) watchAudio(c *callState, p *audioPump) {
+	select {
+	case <-p.failed:
+	case <-p.stopCh:
+		return
+	case <-s.ctx.Done():
+		return
+	}
+	select {
+	case <-s.ctx.Done():
+		return
+	case <-time.After(250 * time.Millisecond):
+	}
+	d := s.d
+	d.mu.Lock()
+	if d.call != c || c.pump != p || c.ending || c.hungUp {
+		d.mu.Unlock()
+		return // ended or ending anyway
+	}
+	c.audioFailed = true
+	placed := c.placed
+	d.mu.Unlock()
+	s.log.Error("ec20: call audio failed; ending the call")
+	if !placed {
+		return // Dial sees audioFailed before or right after ATD
+	}
+	s.beginCallOp()
+	defer s.endCallOp()
+	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+	defer cancel()
+	s.hangupCall(ctx, c)
 }
 
 // waitCallGap holds a new call back until Config.CallGap has passed since
@@ -494,11 +638,17 @@ func (d *Driver) Dial(ctx context.Context, number string) error {
 	if err := s.startAudio(ctx, c); err != nil {
 		return abort(err)
 	}
+	if s.beforeATD != nil {
+		s.beforeATD()
+	}
 	d.mu.Lock()
-	hung := c.hungUp
+	hung, audioFailed := c.hungUp, c.audioFailed
 	d.mu.Unlock()
 	if hung {
 		return abort(errors.New("ec20: call hung up before dialling"))
+	}
+	if audioFailed {
+		return abort(errors.New("ec20: call audio failed before dialling"))
 	}
 	if err := ctx.Err(); err != nil {
 		return abort(err)
@@ -520,13 +670,20 @@ func (d *Driver) Dial(ctx context.Context, number string) error {
 		c.placed = true
 		d.emitLocked(c)
 	}
-	hung = c.hungUp
+	hung, audioFailed = c.hungUp, c.audioFailed
 	d.mu.Unlock()
 	if lost {
 		return abort(modem.ErrOffline) // the port went away under us
 	}
-	if hung {
+	switch {
+	case hung:
 		s.do(context.WithoutCancel(ctx), "AT+CHUP", prioCall)
+	case audioFailed:
+		// The audio died while ATD was in flight; watchAudio left the
+		// hangup to us because the call was not placed yet.
+		hctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		s.hangupCall(hctx, c)
+		cancel()
 	}
 	s.kickCall()
 	return nil
@@ -602,18 +759,91 @@ func (d *Driver) Hangup(ctx context.Context) error {
 	}
 	s.beginCallOp()
 	defer s.endCallOp()
-	_, err := s.eng.Do(context.WithoutCancel(ctx), request{cmd: "AT+CHUP", prio: prioCall, timeout: d.cfg.CommandTimeout})
-	s.kickCall() // confirm the end without waiting for the next poll
-	if err != nil {
+	return mapErr(s.hangupCall(ctx, c))
+}
+
+// hangupCall sends AT+CHUP for c. When that fails (ERROR, or no answer in
+// time) while the module still lists c, it tries again, up to
+// hangupAttempts times, Config.CallPollSlow apart, until ctx ends: a call
+// left up is still billed and nobody can hear it. It stops as soon as c is
+// gone (ended, or no longer in AT+CLCC). AT+CHUP drops whatever call the
+// module has, so before every retry AT+CLCC must still show c itself: an
+// entry that cannot be c (another direction, id or number, or ringing
+// after c was answered) is a new call, which must not be hit. It returns
+// nil once c is gone, else the last error.
+func (s *session) hangupCall(ctx context.Context, c *callState) error {
+	d := s.d
+	gone := func() bool {
 		d.mu.Lock()
-		gone := d.call != c || c.ending
-		d.mu.Unlock()
-		if gone {
+		defer d.mu.Unlock()
+		return d.call != c || c.ending
+	}
+	var err error
+	for attempt := 1; ; attempt++ {
+		cmdCtx := ctx
+		if attempt == 1 {
+			// The first AT+CHUP is always awaited, as before retries existed.
+			cmdCtx = context.WithoutCancel(ctx)
+		}
+		_, err = s.eng.Do(cmdCtx, request{cmd: "AT+CHUP", prio: prioCall, timeout: d.cfg.CommandTimeout})
+		s.kickCall() // confirm the end without waiting for the next poll
+		if err == nil || gone() {
 			return nil
 		}
-		return mapErr(err)
+		if attempt >= hangupAttempts || errors.Is(err, errPortClosed) {
+			break
+		}
+		s.log.Warn("ec20: AT+CHUP failed; trying again while the call is up", "attempt", attempt, "err", err)
+		select {
+		case <-ctx.Done():
+		case <-s.ctx.Done():
+		case <-time.After(d.cfg.CallPollSlow):
+		}
+		if ctx.Err() != nil || s.ctx.Err() != nil {
+			break
+		}
+		lines, lerr := s.eng.Do(ctx, request{cmd: "AT+CLCC", prio: prioCall, timeout: 3 * time.Second})
+		if lerr != nil {
+			err = lerr
+			break // cannot tell which call the module has: do not guess
+		}
+		listed := false
+		d.mu.Lock()
+		if d.call == c && !c.ending {
+			for _, e := range parseCLCC(lines) {
+				if couldBe(c, e) {
+					listed = true
+					break
+				}
+			}
+		}
+		d.mu.Unlock()
+		if !listed {
+			return nil // gone; the call loop confirms the end
+		}
 	}
-	return nil
+	if gone() {
+		return nil
+	}
+	s.log.Error("ec20: could not hang up the call; it may still be up on the module", "err", err)
+	return err
+}
+
+// couldBe reports whether an AT+CLCC entry can be the call c. Called with
+// Driver.mu held.
+func couldBe(c *callState, e callEntry) bool {
+	if (e.dir == 1) != c.call.Incoming || (c.id != 0 && e.id != c.id) {
+		return false
+	}
+	// Only another incoming call can show up beside ours; when the module
+	// reuses the id, the caller's number tells them apart.
+	if c.call.Incoming && c.call.Number != "" && e.number != "" && e.number != c.call.Number {
+		return false
+	}
+	if c.call.WasActive && e.stat != 0 && e.stat != 1 {
+		return false // a call that was answered does not ring or dial again
+	}
+	return true
 }
 
 // SendDTMF plays digits one at a time with AT+VTS.

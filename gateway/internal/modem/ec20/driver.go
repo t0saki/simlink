@@ -40,6 +40,11 @@ type Config struct {
 	CommandTimeout   time.Duration // default per-command timeout, default 5 s
 	CallSetupTimeout time.Duration // ATD/ATA, default 15 s
 
+	// CallPollIdle is the AT+CLCC poll for incoming calls with no call in
+	// progress, default 2 s. It runs only while the module has not
+	// confirmed that URCs reach the AT port (see setURCPort).
+	CallPollIdle time.Duration
+
 	// CallGap is the shortest pause between the end of one call and the
 	// start of the next one's audio, default 8 s; negative disables it.
 	// Measured on the real module: a call started within about 6 s of the
@@ -65,6 +70,7 @@ func (c *Config) defaults() {
 	setDefault(&c.PollInterval, 30*time.Second)
 	setDefault(&c.CallPollFast, 300*time.Millisecond)
 	setDefault(&c.CallPollSlow, time.Second)
+	setDefault(&c.CallPollIdle, 2*time.Second)
 	setDefault(&c.ReconnectMin, time.Second)
 	setDefault(&c.ReconnectMax, 30*time.Second)
 	setDefault(&c.CommandTimeout, timeoutDefault)

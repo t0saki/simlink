@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,6 +33,8 @@ const (
 	timeoutResync  = 3 * time.Second
 	maxTimeouts    = 3 // consecutive timeouts before the port is declared dead
 	maxLine        = 8 << 10
+
+	escPause = 50 * time.Millisecond // after ESC, before the next command
 )
 
 // errPortClosed means the AT port failed or was closed; the driver maps it
@@ -62,6 +65,11 @@ type request struct {
 	payload []byte
 	ctx     context.Context
 	done    chan reply // buffered, receives exactly once
+
+	// submitted, when set, is set once payload and Ctrl-Z have been written:
+	// from then on the module may have sent the message, whatever the
+	// result.
+	submitted *atomic.Bool
 }
 
 type reply struct {
@@ -94,7 +102,7 @@ type engine struct {
 	err    error         // why, valid after dead is closed
 
 	// Engine-goroutine state.
-	stale    bool   // a command timed out: its late reply may still arrive
+	stale    bool   // a command timed out, or the port is new: resync first
 	timeouts int    // consecutive timeouts
 	store    string // SMS storage currently selected as <mem1>, "" unknown
 	cont     bool   // the next line continues a two-line URC (+CMT, +CDS)
@@ -351,6 +359,9 @@ func (e *engine) dispatchIdle(line string) {
 
 func (e *engine) deliver(line string) {
 	e.log.Debug("at urc", "line", redactLine(line))
+	if line == "RDY" {
+		e.store = "" // a restarted module's <mem1> is whatever it starts with
+	}
 	e.urc(line)
 }
 
@@ -411,7 +422,12 @@ func (e *engine) exchange(ctx context.Context, r *request) reply {
 				if waitingPrompt {
 					waitingPrompt = false
 					e.log.Debug("at send", "payload", fmt.Sprintf("<pdu %d bytes>", len(r.payload)/2))
-					if _, err := e.port.Write(append(append([]byte(nil), r.payload...), 0x1A)); err != nil {
+					b := append(append([]byte(nil), r.payload...), 0x1A)
+					n, err := e.port.Write(b)
+					if n == len(b) && r.submitted != nil {
+						r.submitted.Store(true) // Ctrl-Z is out, even if err says otherwise
+					}
+					if err != nil {
 						return reply{err: fmt.Errorf("%w: write: %v", errPortClosed, err)}
 					}
 					timer.Reset(r.timeout)
@@ -465,11 +481,27 @@ func (e *engine) classify(line string, r *request, label string, lines *[]string
 }
 
 // resync realigns replies with commands after a timeout, when the late
-// answer to the abandoned command may still be on its way. It asks
-// AT+CMEE?, whose "+CMEE:" line no other command produces, and discards
-// everything before that answer's OK.
+// answer to the abandoned command may still be on its way, and on a newly
+// opened port. It asks AT+CMEE?, whose "+CMEE:" line no other command
+// produces, and discards everything before that answer's OK.
+//
+// It first sends ESC: the module may sit at the "> " prompt of an AT+CMGS
+// (a prompt that came after its timeout, or a previous process that died
+// there), where it would take every command as message text. ESC leaves
+// that mode without sending anything; Ctrl-Z would send the garbage, so it
+// is never used here. In command mode ESC is a stray character: the "\r"
+// after it ends that line, and whatever the module answers to it (nothing,
+// an echo, ERROR) comes before "+CMEE:" and is discarded.
 func (e *engine) resync(ctx context.Context, timeout time.Duration) error {
-	if _, err := e.port.Write([]byte("AT+CMEE?\r")); err != nil {
+	if _, err := e.port.Write([]byte{0x1B}); err != nil {
+		return fmt.Errorf("%w: write: %v", errPortClosed, err)
+	}
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("%w: %v", errPortClosed, ctx.Err())
+	case <-time.After(escPause):
+	}
+	if _, err := e.port.Write([]byte("\rAT+CMEE?\r")); err != nil {
 		return fmt.Errorf("%w: write: %v", errPortClosed, err)
 	}
 	timer := time.NewTimer(timeout)
@@ -491,6 +523,8 @@ func (e *engine) resync(ctx context.Context, timeout time.Duration) error {
 			}
 			line := t.line
 			switch {
+			case e.cont:
+				e.dispatchIdle(line) // the PDU line of a +CMT/+CDS
 			case strings.HasPrefix(line, "+CMEE:"):
 				answered = true
 			case answered && line == "OK":

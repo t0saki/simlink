@@ -3,6 +3,7 @@ package ec20
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"math"
 	"math/rand/v2"
@@ -352,6 +353,50 @@ func TestReadAudioAfterStop(t *testing.T) {
 		t.Errorf("read after stop: %v", err)
 	}
 	p.stop() // idempotent
+}
+
+// A port error ends the pump as failed; stopping it on purpose does not.
+func TestPumpFailedOnPortErrorOnly(t *testing.T) {
+	isFailed := func(p *audioPump) bool {
+		select {
+		case <-p.failed:
+			return true
+		default:
+			return false
+		}
+	}
+	waitFailed := func(t *testing.T, p *audioPump) {
+		t.Helper()
+		select {
+		case <-p.failed:
+		case <-time.After(time.Second):
+			t.Fatal("pump not marked failed after a port error")
+		}
+	}
+
+	t.Run("stop", func(t *testing.T) {
+		port := newFakePort(func(b []byte) (int, error) { return len(b), nil })
+		p := newAudioPump(port, slog.New(slog.DiscardHandler))
+		time.Sleep(50 * time.Millisecond)
+		p.stop()
+		port.Close() // the driver closes the port after stopping the pump
+		if isFailed(p) {
+			t.Error("a pump stopped on purpose counts as failed")
+		}
+	})
+	t.Run("read error", func(t *testing.T) {
+		port := newFakePort(func(b []byte) (int, error) { return len(b), nil })
+		p := newAudioPump(port, slog.New(slog.DiscardHandler))
+		defer p.stop()
+		port.fail(errors.New("fake: device gone"))
+		waitFailed(t, p)
+	})
+	t.Run("write error", func(t *testing.T) {
+		port := newFakePort(func(b []byte) (int, error) { return 0, errors.New("fake: write failed") })
+		p := newAudioPump(port, slog.New(slog.DiscardHandler))
+		defer p.stop()
+		waitFailed(t, p)
+	})
 }
 
 func TestSlowReaderDropsOldest(t *testing.T) {

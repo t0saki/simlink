@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"simlink/gateway/internal/modem"
 	"simlink/gateway/internal/pdu"
@@ -19,7 +20,8 @@ const defaultStore = "ME"
 
 // SendSMS encodes text and submits it part by part with AT+CMGS. On a
 // failure the remaining parts are not sent; the error says which part
-// failed and never contains the number or the text.
+// failed and how far the message got (sendError), and never contains the
+// number or the text.
 func (d *Driver) SendSMS(ctx context.Context, to, text string) error {
 	d.mu.Lock()
 	s, online := d.sess, d.status.Online
@@ -35,15 +37,17 @@ func (d *Driver) SendSMS(ctx context.Context, to, text string) error {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("ec20: sms part %d of %d not sent: %w", i+1, len(parts), err)
 		}
+		var submitted atomic.Bool
 		lines, err := s.eng.Do(ctx, request{
-			cmd:     fmt.Sprintf("AT+CMGS=%d", p.TPDULen),
-			payload: []byte(p.Hex()),
-			prio:    prioNormal,
-			timeout: timeoutSend,
+			cmd:       fmt.Sprintf("AT+CMGS=%d", p.TPDULen),
+			payload:   []byte(p.Hex()),
+			prio:      prioNormal,
+			timeout:   timeoutSend,
+			submitted: &submitted,
 		})
 		if err != nil {
-			s.log.Warn("ec20: sms part failed", "part", i+1, "parts", len(parts), "err", err)
-			return fmt.Errorf("ec20: sms part %d of %d failed: %w", i+1, len(parts), mapErr(err))
+			s.log.Warn("ec20: sms part failed", "part", i+1, "parts", len(parts), "submitted", submitted.Load(), "err", err)
+			return sendError(i, len(parts), submitted.Load(), err)
 		}
 		if !hasPrefix(lines, "+CMGS:") {
 			s.log.Debug("ec20: AT+CMGS answered OK without +CMGS")
@@ -51,6 +55,27 @@ func (d *Driver) SendSMS(ctx context.Context, to, text string) error {
 	}
 	s.log.Info("ec20: sms sent", "to", MaskNumber(to), "parts", len(parts))
 	return nil
+}
+
+// sendError describes part i (0-based) of n failing with err; submitted
+// says whether its PDU and Ctrl-Z had been written.
+//   - submitted, and the module never gave a final result (port lost or
+//     timeout): the part may be on its way, ErrSMSUnconfirmed;
+//   - otherwise, with earlier parts accepted: ErrSMSPartlySent;
+//   - otherwise nothing went out, and the error is as before: ErrOffline
+//     for a lost port, the module's result for a rejection.
+//
+// A cancelled ctx is reported as such: the caller knows why it gave up.
+func sendError(i, n int, submitted bool, err error) error {
+	var ce *CommandError
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	case submitted && !errors.As(err, &ce):
+		return fmt.Errorf("ec20: sms part %d of %d not confirmed: %w (%v)", i+1, n, modem.ErrSMSUnconfirmed, err)
+	case i > 0:
+		return fmt.Errorf("ec20: sms part %d of %d failed after %d sent: %w (%v)", i+1, n, i, modem.ErrSMSPartlySent, err)
+	}
+	return fmt.Errorf("ec20: sms part %d of %d failed: %w", i+1, n, mapErr(err))
 }
 
 func hasPrefix(lines []string, prefix string) bool {

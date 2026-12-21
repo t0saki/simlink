@@ -14,16 +14,24 @@ import (
 
 // initCommands are sent on every connect. None of them is a persistent
 // module setting except AT+QURCCFG, which the module may or may not keep
-// (docs/modem-notes.md: unverified), so it is simply set every time.
+// (docs/modem-notes.md: unverified), so it is simply set every time, and
+// read back (setURCPort).
 var initCommands = []string{
 	"AT+CMEE=2",
-	`AT+QURCCFG="urcport","usbat"`, // URCs go to the physical UART by default
+	urcPortSet, // URCs go to the physical UART by default
 	"AT+CLIP=1",
 	`AT+QINDCFG="ccinfo",1`,
 	"AT+CMGF=0",
 	"AT+CNMI=2,1,0,0,0",
 	"AT+QPCMV=0",
 }
+
+const (
+	urcPortSet      = `AT+QURCCFG="urcport","usbat"`
+	urcPortQuery    = `AT+QURCCFG="urcport"`
+	urcPortAttempts = 3
+	urcPortPause    = 500 * time.Millisecond
+)
 
 // session is one connection to the AT port, from open to loss.
 type session struct {
@@ -48,6 +56,18 @@ type session struct {
 	cnumDone    bool         // status goroutine only
 	lastOffline string       // status goroutine only: why we are offline, logged on change
 
+	// urcBlind: the module did not confirm that URCs go to the AT port, so
+	// RING, +CLIP and ccinfo may never arrive; callLoop polls AT+CLCC for
+	// incoming calls while it is set.
+	urcBlind atomic.Bool
+	// urcResets counts the set commands the status poll has sent for the
+	// URC port in this session (status goroutine only; recheckURCPort).
+	urcResets int
+
+	// beforeATD, tests only, runs in Dial between opening the audio and
+	// the last checks before ATD, which no timing reaches reliably.
+	beforeATD func()
+
 	wg sync.WaitGroup
 }
 
@@ -64,6 +84,10 @@ func (d *Driver) newSession(port Port) *session {
 		lastOffline: "not polled yet",
 	}
 	s.eng = newEngine(port, d.log, s.queueURC)
+	// The port is new, but the module may not be: a previous process can
+	// have died with it at an AT+CMGS prompt. Resync (ESC first) before
+	// the first command.
+	s.eng.stale = true
 	d.mu.Lock()
 	d.sess = s
 	d.mu.Unlock()
@@ -154,6 +178,12 @@ func (s *session) initialize(ctx context.Context) error {
 		return err
 	}
 	for _, cmd := range initCommands {
+		if cmd == urcPortSet {
+			if err := s.setURCPort(ctx, urcPortAttempts); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := s.do(ctx, cmd, prioNormal); err != nil {
 			if errors.Is(err, errPortClosed) {
 				return err
@@ -164,6 +194,131 @@ func (s *session) initialize(ctx context.Context) error {
 	s.adoptCalls(ctx)
 	s.log.Info("ec20: module initialised")
 	return nil
+}
+
+// setURCPort routes URCs to the USB AT port and reads the setting back.
+// Without it the module reports incoming calls only on its physical UART,
+// and the gateway would never see one. When it cannot be confirmed after
+// attempts tries, the session still goes ahead (SMS, outgoing calls and
+// status work without URCs) and urcBlind makes callLoop poll AT+CLCC for
+// incoming calls until a later status poll confirms the setting.
+func (s *session) setURCPort(ctx context.Context, attempts int) error {
+	var setErr, readErr error
+	var read []string
+	for i := range attempts {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(urcPortPause):
+			}
+		}
+		// A failed set is not the verdict: the read-back is.
+		if _, setErr = s.do(ctx, urcPortSet, prioNormal); errors.Is(setErr, errPortClosed) {
+			return setErr
+		}
+		if read, readErr = s.do(ctx, urcPortQuery, prioNormal); errors.Is(readErr, errPortClosed) {
+			return readErr
+		}
+		if readErr == nil && urcPortUSB(read) {
+			s.urcConfirmed()
+			return nil
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !s.urcBlind.Swap(true) {
+		s.log.Error("ec20: could not route URCs to the AT port; polling AT+CLCC for incoming calls instead",
+			"set_err", setErr, "read_err", readErr, "read", read)
+		s.kickCall() // start the idle AT+CLCC poll
+	}
+	return nil
+}
+
+// urcConfirmed ends the blind state once the read-back names usbat.
+func (s *session) urcConfirmed() {
+	if s.urcBlind.Swap(false) {
+		s.log.Info("ec20: URC port confirmed; incoming calls are reported by the module again")
+		s.kickCall() // stop the idle AT+CLCC poll
+	}
+}
+
+// urcPortResets bounds the set commands the status poll sends per session
+// for an unconfirmed URC port (recheckURCPort).
+const urcPortResets = 3
+
+// recheckURCPort is the status poll's look at an unconfirmed URC port. It
+// only reads the setting back: the module may keep the setting in
+// non-volatile memory and rewrite it on every set (not measured), and an
+// answer we cannot read says nothing about the port. The set command is
+// sent again only when the read-back clearly names another port, and at
+// most urcPortResets times per session.
+func (s *session) recheckURCPort(ctx context.Context) {
+	read, err := s.do(ctx, urcPortQuery, prioNormal)
+	if err != nil {
+		return
+	}
+	if urcPortUSB(read) {
+		s.urcConfirmed()
+		return
+	}
+	port, ok := parseURCPort(read)
+	if !ok || port == "usbat" || s.urcResets >= urcPortResets {
+		return
+	}
+	s.urcResets++
+	s.log.Warn("ec20: URC port reads back as another port; setting it again", "port", port, "try", s.urcResets)
+	if _, err := s.do(ctx, urcPortSet, prioNormal); err != nil {
+		return
+	}
+	if read, err := s.do(ctx, urcPortQuery, prioNormal); err == nil && urcPortUSB(read) {
+		s.urcConfirmed()
+	}
+}
+
+// urcPortUSB reports whether an AT+QURCCFG="urcport" answer names usbat,
+// as in `+QURCCFG: "urcport","usbat"`.
+func urcPortUSB(lines []string) bool {
+	for _, l := range lines {
+		if strings.HasPrefix(l, "+QURCCFG:") && strings.Contains(strings.ToLower(l), `"usbat"`) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseURCPort returns the port an AT+QURCCFG="urcport" answer names, in
+// lower case, when the answer has exactly the form
+// `+QURCCFG: "urcport","<port>"` with a plain name; anything else is not
+// a definite answer.
+func parseURCPort(lines []string) (string, bool) {
+	port, found := "", false
+	for _, l := range lines {
+		rest, ok := strings.CutPrefix(l, "+QURCCFG:")
+		if !ok {
+			continue
+		}
+		if found {
+			return "", false // two answers: not definite
+		}
+		f := strings.Split(rest, ",")
+		if len(f) != 2 || !strings.EqualFold(strings.TrimSpace(f[0]), `"urcport"`) {
+			return "", false
+		}
+		v := strings.TrimSpace(f[1])
+		if len(v) < 3 || v[0] != '"' || v[len(v)-1] != '"' {
+			return "", false
+		}
+		v = strings.ToLower(v[1 : len(v)-1])
+		for i := 0; i < len(v); i++ {
+			if (v[i] < 'a' || v[i] > 'z') && (v[i] < '0' || v[i] > '9') {
+				return "", false
+			}
+		}
+		port, found = v, true
+	}
+	return port, found
 }
 
 // adoptCalls looks at calls the module already has after a (re)connect. A
@@ -265,6 +420,9 @@ func (s *session) statusLoop(ctx context.Context) {
 		}
 		if !s.ready.Load() {
 			continue
+		}
+		if s.urcBlind.Load() {
+			s.recheckURCPort(ctx)
 		}
 		s.poll(ctx)
 		s.kickScan() // every poll doubles as an SMS rescan

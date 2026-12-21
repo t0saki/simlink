@@ -21,6 +21,8 @@ const (
 	errSendTimeout     = "发送超时，可能已发出"
 	errSendInterrupted = "网关重启时这条短信还没确认发出，可能已发出也可能没有；为避免重复，没有自动重发"
 	errSendNotStarted  = "网关重启时这条短信还在排队，没有发出"
+	errSendUnconfirmed = "模块没有确认这条短信是否发出，可能已发出也可能没有；为避免重复，没有自动重发"
+	errSendPartial     = "长短信只发出了前面一部分，其余没有发出；重发会把整条再发一次"
 )
 
 // SendMessage handles POST /v1/messages (docs/api.md 3.4). It returns the
@@ -253,10 +255,14 @@ func (s *Service) sendOne(ctx context.Context, m store.Message) {
 	status, reason := store.StatusSent, ""
 	switch {
 	case err == nil:
+	case errors.Is(err, modem.ErrSMSUnconfirmed):
+		status, reason = store.StatusFailed, errSendUnconfirmed
 	case errors.Is(err, modem.ErrOffline):
 		status, reason = store.StatusFailed, errSendOffline
 	case timedOut:
 		status, reason = store.StatusFailed, errSendTimeout
+	case errors.Is(err, modem.ErrSMSPartlySent):
+		status, reason = store.StatusFailed, errSendPartial
 	default:
 		status, reason = store.StatusFailed, errSendFailed
 	}

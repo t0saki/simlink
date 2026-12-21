@@ -19,8 +19,9 @@ func TestInitSequence(t *testing.T) {
 	fake := newFakeModule(t)
 	d := testDriver(t, fake)
 	cmds := fake.commands()
-	want := []string{"ATE0", "AT+CMEE=2", `AT+QURCCFG="urcport","usbat"`, "AT+CLIP=1",
-		`AT+QINDCFG="ccinfo",1`, "AT+CMGF=0", "AT+CNMI=2,1,0,0,0", "AT+QPCMV=0"}
+	// AT+CMEE? first: a new port is resynced (after an ESC) before use.
+	want := []string{"AT+CMEE?", "ATE0", "AT+CMEE=2", `AT+QURCCFG="urcport","usbat"`, `AT+QURCCFG="urcport"`,
+		"AT+CLIP=1", `AT+QINDCFG="ccinfo",1`, "AT+CMGF=0", "AT+CNMI=2,1,0,0,0", "AT+QPCMV=0"}
 	if len(cmds) < len(want) || !slices.Equal(cmds[:len(want)], want) {
 		t.Fatalf("init sequence = %q, want prefix %q", cmds, want)
 	}
@@ -501,11 +502,22 @@ func TestSMSScanOutOfOrderAndDelete(t *testing.T) {
 	if got := pdu.JoinText(msgs); got != text {
 		t.Errorf("reassembled %q", got)
 	}
-	fake.mu.Lock()
-	mem1 := fake.mem1
-	fake.mu.Unlock()
-	if mem1 != "ME" {
-		t.Errorf("<mem1> left on %s after the scan", mem1)
+	// Another scan (kicked by the second +CMTI) may still be on the SIM
+	// storage when the third part is reported: what must hold is that
+	// <mem1> comes back to ME once scanning settles.
+	deadline := time.Now().Add(time.Second)
+	for {
+		fake.mu.Lock()
+		mem1 := fake.mem1
+		fake.mu.Unlock()
+		if mem1 == "ME" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("<mem1> left on %s after the scan", mem1)
+			break
+		}
+		time.Sleep(2 * time.Millisecond)
 	}
 
 	for _, p := range parts {
@@ -521,7 +533,7 @@ func TestSMSScanOutOfOrderAndDelete(t *testing.T) {
 	}
 	fake.mu.Lock()
 	left := len(fake.stores["ME"]) + len(fake.stores["SM"])
-	mem1 = fake.mem1
+	mem1 := fake.mem1
 	fake.mu.Unlock()
 	if left != 0 || mem1 != "ME" {
 		t.Errorf("%d parts left, mem1 %s", left, mem1)

@@ -172,6 +172,26 @@ type fakeModule struct {
 
 	pcmWrites []pcmWrite
 	pcmWrite  func(b []byte) (int, error)
+
+	// textMode: the module is at an AT+CMGS "> " prompt and takes every
+	// byte as message text until ESC (cancel) or Ctrl-Z (send). It
+	// survives a reopen of the port, like the real module's state.
+	textMode  bool
+	escs      int    // ESCs that left text mode
+	ctrlZs    int    // Ctrl-Zs that submitted text
+	swallowed string // what text mode took as message text
+	// escGarbage: an ESC in command mode stays in the line, which is then
+	// answered ERROR; by default it is ignored. Neither is measured.
+	escGarbage bool
+	urcPort    string   // AT+QURCCFG "urcport": "uart1" from the factory
+	urcSetFail bool     // setting urcport fails with ERROR
+	urcQuery   []string // answer to the urcport query instead of the real one
+	// cmgsAct, by AT+CMGS number (1-based, cmgsCmds): "unplug-prompt"
+	// unplugs instead of giving the prompt, "unplug-submit" takes the PDU
+	// and Ctrl-Z and unplugs without a result, "reject" answers the PDU
+	// with +CMS ERROR.
+	cmgsAct  map[int]string
+	cmgsCmds int
 }
 
 type pcmWrite struct {
@@ -192,6 +212,7 @@ func newFakeModule(t testing.TB) *fakeModule {
 		cmgsFail: map[int]string{},
 		delays:   map[string]time.Duration{},
 		override: map[string]func(string) []string{},
+		urcPort:  "uart1",
 	}
 }
 
@@ -279,7 +300,6 @@ func (m *fakeModule) urc(lines ...string) {
 // serve is the module's command processor for one AT port.
 func (m *fakeModule) serve(p *fakePort, in <-chan []byte) {
 	var line []byte
-	prompt := false
 	for {
 		var b []byte
 		select {
@@ -291,19 +311,43 @@ func (m *fakeModule) serve(p *fakePort, in <-chan []byte) {
 			continue
 		}
 		for _, c := range b {
+			m.mu.Lock()
+			prompt, escGarbage := m.textMode, m.escGarbage
+			m.mu.Unlock()
 			if prompt {
 				switch c {
 				case 0x1A:
-					prompt = false
-					m.reply(p, m.submit(string(line)))
+					m.mu.Lock()
+					m.textMode = false
+					m.ctrlZs++
+					act := m.cmgsAct[m.cmgsCmds]
+					if act != "" {
+						m.cmgsN++
+					}
+					m.mu.Unlock()
+					switch act {
+					case "unplug-submit":
+						m.unplug()
+					case "reject":
+						m.reply(p, []string{"+CMS ERROR: 500"})
+					default:
+						m.reply(p, m.submit(string(line)))
+					}
 					line = line[:0]
 				case 0x1B:
-					prompt = false
+					m.mu.Lock()
+					m.textMode = false
+					m.escs++
+					m.swallowed += string(line)
+					m.mu.Unlock()
 					line = line[:0]
 					m.reply(p, []string{"OK"})
 				default:
 					line = append(line, c)
 				}
+				continue
+			}
+			if c == 0x1B && !escGarbage {
 				continue
 			}
 			if c == '\r' {
@@ -312,12 +356,24 @@ func (m *fakeModule) serve(p *fakePort, in <-chan []byte) {
 				if cmd == "" {
 					continue
 				}
+				if !strings.HasPrefix(cmd, "AT") {
+					m.reply(p, []string{"ERROR"}) // not a command line
+					continue
+				}
 				m.record(cmd)
 				if d := m.delayFor(cmd); d > 0 {
 					time.Sleep(d)
 				}
 				if strings.HasPrefix(cmd, "AT+CMGS=") {
-					prompt = true
+					m.mu.Lock()
+					m.cmgsCmds++
+					unplug := m.cmgsAct[m.cmgsCmds] == "unplug-prompt"
+					m.textMode = !unplug
+					m.mu.Unlock()
+					if unplug {
+						m.unplug()
+						continue
+					}
 					p.feed([]byte("\r\n> "))
 					continue
 				}
@@ -389,9 +445,20 @@ func (m *fakeModule) handle(cmd string) []string {
 		}
 	}
 	switch {
-	case cmd == "ATE0", cmd == "AT+CMEE=2", cmd == `AT+QURCCFG="urcport","usbat"`, cmd == "AT+CLIP=1",
+	case cmd == "ATE0", cmd == "AT+CMEE=2", cmd == "AT+CLIP=1",
 		cmd == `AT+QINDCFG="ccinfo",1`, cmd == "AT+CMGF=0", cmd == "AT+CNMI=2,1,0,0,0":
 		return []string{"OK"}
+	case cmd == `AT+QURCCFG="urcport","usbat"`:
+		if m.urcSetFail {
+			return []string{"ERROR"}
+		}
+		m.urcPort = "usbat"
+		return []string{"OK"}
+	case cmd == `AT+QURCCFG="urcport"`:
+		if m.urcQuery != nil {
+			return m.urcQuery
+		}
+		return []string{`+QURCCFG: "urcport","` + m.urcPort + `"`, "OK"}
 	case cmd == "AT+CMEE?":
 		return []string{"+CMEE: 2", "OK"}
 	case strings.HasPrefix(cmd, "AT+QPCMV="):

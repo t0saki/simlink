@@ -56,6 +56,12 @@ type audioPump struct {
 	txDone chan struct{}
 	once   sync.Once
 
+	// failed is closed when the reader or the writer gave up on a port
+	// error while nobody had asked the pump to stop: the call's audio is
+	// dead although the call may still be up.
+	failed   chan struct{}
+	failOnce sync.Once
+
 	mu    sync.Mutex
 	stats AudioStats
 }
@@ -68,6 +74,7 @@ func newAudioPump(port Port, log *slog.Logger) *audioPump {
 		stopCh: make(chan struct{}),
 		rxDone: make(chan struct{}),
 		txDone: make(chan struct{}),
+		failed: make(chan struct{}),
 	}
 	go p.reader()
 	go p.writer()
@@ -92,6 +99,11 @@ func (p *audioPump) stopping() bool {
 	default:
 		return false
 	}
+}
+
+// fail reports a port error that ended the reader or the writer.
+func (p *audioPump) fail() {
+	p.failOnce.Do(func() { close(p.failed) })
 }
 
 func (p *audioPump) Stats() AudioStats {
@@ -161,6 +173,7 @@ func (p *audioPump) reader() {
 				continue
 			}
 			p.log.Warn("ec20: PCM read failed", "err", err)
+			p.fail()
 			return
 		}
 	}
@@ -218,6 +231,7 @@ func (p *audioPump) writer() {
 		if err != nil && !errors.Is(err, ErrWouldBlock) {
 			if !p.stopping() {
 				p.log.Warn("ec20: PCM write failed", "err", err)
+				p.fail()
 			}
 			return
 		}
