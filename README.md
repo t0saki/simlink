@@ -32,15 +32,23 @@ docs/
   api.md                  app 与网关之间的业务接口（HTTPS、同步、事件流、推送负载、通话编排）
   transport.md            线路协议：中转、多路复用、Noise 密封、通话通道、配对链接
   modem-notes.md          EC20 模块的实测行为（驱动照它写）
+  release.md              发版：容器镜像的标签、未签名的 IPA 怎么来、怎么重签
 gateway/                  Go 服务端，模块 simlink/gateway（构建、配置、部署见 gateway/README.md）
   cmd/simlink-gateway     网关：独占模块，提供 docs/api.md 的接口，跑通话，发推送；带模拟模块用于开发
   cmd/simlink-edge        中转
   cmd/modemtool           直接操作模块的排障工具
   internal/               模块驱动（ec20）与模拟模块（sim）、PDU 编解码、存储、业务核心、HTTP 接口、通话、Noise、多路复用、推送
   e2e/                    端到端测试：真起中转和网关两个进程，用模拟模块跑完整流程
-  deploy/                 systemd、udev、Docker、nginx 的样例
+  deploy/                 systemd、udev、Docker（compose）、Podman（Quadlet）、nginx 的样例
 mock-gateway/             网关的替身：单个 Python 文件，无依赖，带种子数据和造数据的管理接口（没有通话音频）
-scripts/check_l10n.py     检查 app 界面文案是不是都有英文（见"多语言"）
+scripts/
+  check_l10n.py           检查 app 界面文案是不是都有英文（见"多语言"）
+  interop.sh              Swift 客户端对着真的 Go 网关和中转联调（模拟模块）
+  build-ipa.sh            构建未签名的 IPA（CI 发版用，本地也能跑）
+  resign-ipa.sh           用自己的签名身份和描述文件重签那个 IPA，可顺带装到手机
+.github/workflows/
+  images.yml              跑 Go 测试，构建 simlink-gateway、simlink-edge 镜像并发布到 GHCR
+  release.yml             打版本标签时构建未签名的 IPA，附到 GitHub Release
 ios/
   project.yml             XcodeGen 工程描述（.xcodeproj 不入库）
   Config/                 Base.xcconfig、Info.plist、entitlements；个人签名放 Local.xcconfig（不入库）
@@ -117,6 +125,22 @@ xcrun simctl launch "iPhone 18 Pro" "$(/usr/libexec/PlistBuddy -c 'Print CFBundl
 
 之前配对过 mock 的，先按上面的说明解除配对。模拟模块的去电按号码尾数走（`…0000` 忙、`…0001` 不接、其余振铃后接通），
 造短信、来电、模块离线的命令也在 gateway/README.md 里。经中转的密封模式要另起 `simlink-edge`，配置见 `gateway/deploy/edge/`。
+
+## 部署和发版
+
+不想自己编译的话，服务端两个程序都有现成的容器镜像，app 有现成的包：
+
+- **镜像**：`ghcr.io/<仓库所属账号>/simlink-gateway` 和 `simlink-edge`，`linux/amd64`、`linux/arm64`。打版本标签时出
+  `X.Y.Z`、`X.Y` 和 `latest`，推到默认分支出 `main`。跟着 `latest` 自动升级的主机只在发版时更新。
+- **怎么跑**：`gateway/deploy/` 里三种方式任选，配置文件相同：直接跑二进制的 systemd 单元（`install.sh`）、
+  docker compose（自动升级配 watchtower 一类的更新器）、Podman Quadlet（镜像跑成 systemd 服务，`podman auto-update`
+  定时升级，新镜像起不来自动退回）。模块所在的机器装 udev 规则得到 `/dev/ec20/at`、`/dev/ec20/pcm`。
+  步骤见 [gateway/README.md](gateway/README.md) 的"部署"和 [gateway/deploy/edge/README.md](gateway/deploy/edge/README.md)。
+- **app**：每个版本的 Release 里有一个**未签名**的 IPA。iOS 只装签过名的包，所以要用自己的 Apple 开发者身份重签：
+  `scripts/resign-ipa.sh --ipa … --identity … --app-profile … --ext-profile … [--install <设备>]`。
+  描述文件带 Push Notifications 时，重签的包和 Xcode 直接装的一样：后台和锁屏来电响铃（VoIP 推送 + CallKit）、通知都正常；
+  同一个团队、同一个 bundle id 覆盖安装，数据和配对保留。细节和限制（免费账号没有推送）见 [docs/release.md](docs/release.md)。
+- **发一个版本**：`git tag vX.Y.Z && git push origin vX.Y.Z`，两个 workflow 分别出镜像和 IPA。
 
 ## 测试
 
@@ -241,8 +265,9 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
   SQLite 存短信和通话记录，实现 docs/api.md 的接口、同步和事件流，发 APNs 推送；经中转的密封模式（Noise）和局域网明文模式；
   配对、设备管理、状态查询走本机的管理 socket。另有模拟模块，开发和测试不需要硬件。
 - 中转（`simlink-edge`）：手机和网关都向它连出，它只做多路复用和转发密文，不持有任何密钥（docs/transport.md 第 2、3 节）。
-- 真实的通话路径已经实现：app 的通话通道 ↔ 中转 ↔ 网关 ↔ 模块的 PCM 口。测过的范围是各端的单元测试，
-  以及 `gateway/e2e` 里真起中转和网关进程、用模拟模块（回声模式）跑的去电和来电音频。
+- 真实的通话路径：app 的通话通道 ↔ 中转 ↔ 网关 ↔ 模块的 PCM 口。除了各端的单元测试和 `gateway/e2e`
+  （真起中转和网关进程、用模拟模块跑去电和来电音频），整条链路已经在真机和真实模块上跑通：经中转的密封配对、
+  收短信并收到推送、去电双向通话。通话音质是模块给主机的 8 kHz 窄带，听感接近普通电话，不是高清语音。
 - 配对（扫码或粘贴链接）、解除配对、授权失效后回到配对页。
 - 短信：会话列表、验证码 / 取件码在列表和横幅里一键复制、对话、发送状态与失败重试、草稿（杀掉 app 也不丢）、搜索（点结果定位到那条）、删除（先确认）、新信息（可从通讯录选人）。
 - 电话：最近通话、未接筛选、详情、拨号盘、去电和来电的全屏界面（静音、扬声器、按键音、收起成顶部条）。
@@ -286,11 +311,12 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
 
 还没做、没验证（下一步）：
 
-- **整条通话路径还没有在真机上、接着真实模块验证过。** 上面说的"已经实现"只经过单元测试和模拟模块；
-  iPhone 上的通话音频（语音处理音频单元、8 kHz 格式、蓝牙路由切换）只编译过，没有在真机上跑过。
-- 模块驱动按 docs/modem-notes.md 的实测记录写，那里"还没测的"一节（来电的上报、忙 / 无人接 / 空号时的结果、接通前的回铃音、长通话等）还没在模块上确认。
-- 部署用的 systemd 单元、udev 规则、`install.sh`、Docker 样例还没有在 Linux 上实际跑过。
+- 真机上还没走过的场景：来电在 app 里接听、后台和锁屏时经 VoIP 推送响铃后接听、半小时以上的长通话、
+  通话中切换蓝牙和扬声器、模块重新枚举后的恢复。
+- 模块驱动按 docs/modem-notes.md 的实测记录写，那里"还没测的"一节（忙 / 无人接 / 空号时的结果、接通前的回铃音、长通话等）还没在模块上确认。
+- 部署样例里，systemd 单元和 udev 规则是实际跑过的方式；Podman Quadlet、`install.sh` 和 docker compose 样例还没有在真机器上完整走过。
 - 界面测试仍然对着 Python mock，走不到密封模式和通话通道。
+- CI 只跑 Go 的测试；Swift 包和 app 的测试要在本地跑。
 
 ### 通话走哪条路
 
