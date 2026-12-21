@@ -115,7 +115,7 @@ func TestChangeCompactionAndPaging(t *testing.T) {
 		})
 		var seqs []int64
 		s.View(ctx, func(tx *Tx) error {
-			all, more, err := tx.Changes(ctx, 0, 100, false)
+			all, more, err := tx.Changes(ctx, 0, 100, 100, false)
 			if err != nil || more {
 				t.Fatal(err, more)
 			}
@@ -125,7 +125,7 @@ func TestChangeCompactionAndPaging(t *testing.T) {
 			if want := []int64{3, 5, 6, 7, 8, 9}; !equal(seqs, want) {
 				t.Errorf("retained %v, want %v", seqs, want)
 			}
-			snap, _, _ := tx.Changes(ctx, 0, 100, true)
+			snap, _, _ := tx.Changes(ctx, 0, 100, 100, true)
 			var ss []int64
 			for _, c := range snap {
 				ss = append(ss, c.Seq)
@@ -133,11 +133,20 @@ func TestChangeCompactionAndPaging(t *testing.T) {
 			if want := []int64{3, 6, 7, 8}; !equal(ss, want) {
 				t.Errorf("snapshot %v, want %v", ss, want)
 			}
-			p1, more, _ := tx.Changes(ctx, 0, 2, false)
+			// The upper bound cuts the page and has_more stops at it.
+			capped, more, _ := tx.Changes(ctx, 0, 6, 1, true)
+			if len(capped) != 1 || capped[0].Seq != 3 || !more {
+				t.Errorf("capped page 1: %v more=%v", capped, more)
+			}
+			capped, more, _ = tx.Changes(ctx, 3, 6, 1, true)
+			if len(capped) != 1 || capped[0].Seq != 6 || more {
+				t.Errorf("capped page 2: %v more=%v", capped, more)
+			}
+			p1, more, _ := tx.Changes(ctx, 0, 100, 2, false)
 			if len(p1) != 2 || !more || p1[1].Seq != 5 {
 				t.Errorf("page 1: %v more=%v", p1, more)
 			}
-			p2, more, _ := tx.Changes(ctx, 5, 4, false)
+			p2, more, _ := tx.Changes(ctx, 5, 100, 4, false)
 			if len(p2) != 4 || more {
 				t.Errorf("page 2: %d more=%v", len(p2), more)
 			}
@@ -407,6 +416,75 @@ func TestPartsDedupe(t *testing.T) {
 			total, pending, err := tx.CountParts(ctx)
 			if total != 2 || pending != 1 || err != nil {
 				t.Errorf("count %d %d %v", total, pending, err)
+			}
+			return nil
+		})
+	})
+}
+
+// Deleting a message clears the raw PDU and sender of its parts but keeps
+// the row and hash, so a copy still on the module is not stored again.
+func TestDeletedMessagePartsAreScrubbed(t *testing.T) {
+	both(t, func(t *testing.T, s *Store) {
+		ctx := context.Background()
+		part := func(tx *Tx, pdu byte, sender, msg string) SMSPart {
+			p, ins, err := tx.InsertPart(ctx, SMSPart{PDU: []byte{pdu, 0xAA}, Kind: PartDeliver, Sender: sender,
+				ReceivedMS: 1, ModemStore: "ME", ModemIndex: int(pdu)})
+			if err != nil || !ins {
+				t.Fatal(err, ins)
+			}
+			if err := tx.InsertMessage(ctx, Message{ID: msg, Peer: sender, Direction: DirIn, TS: 1, Status: StatusReceived}); err != nil && !errors.Is(err, ErrConflict) {
+				t.Fatal(err)
+			}
+			if err := tx.MarkPartsAssembled(ctx, msg, p.ID); err != nil {
+				t.Fatal(err)
+			}
+			return p
+		}
+		raw := func(tx *Tx, id int64) (pdu []byte, sender string, hash []byte) {
+			if err := tx.tx.QueryRowContext(ctx, `SELECT pdu, sender, pdu_hash FROM sms_parts WHERE id = ?`, id).Scan(&pdu, &sender, &hash); err != nil {
+				t.Fatal(err)
+			}
+			return pdu, sender, hash
+		}
+		update(t, s, func(tx *Tx) error {
+			a1 := part(tx, 1, "10086", "m1") // module delete confirmed
+			a2 := part(tx, 2, "10086", "m1") // module copy not yet deleted
+			if err := tx.MarkPartDeleted(ctx, a1.ID, 5); err != nil {
+				return err
+			}
+			kept := part(tx, 3, "10010", "m2")
+			th := part(tx, 4, "+8613800138000", "m3")
+
+			if ok, err := tx.DeleteMessage(ctx, "m1"); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			for _, p := range []SMSPart{a1, a2} {
+				pdu, sender, hash := raw(tx, p.ID)
+				if len(pdu) != 0 || sender != "" || !bytes.Equal(hash, PDUHash(p.PDU)) {
+					t.Errorf("part %d after delete: pdu=%x sender=%q hash kept=%v", p.ID, pdu, sender, bytes.Equal(hash, PDUHash(p.PDU)))
+				}
+			}
+			if pdu, sender, _ := raw(tx, kept.ID); !bytes.Equal(pdu, kept.PDU) || sender != "10010" {
+				t.Errorf("part of a kept message changed: %x %q", pdu, sender)
+			}
+			// The module announces the undeleted copy again: not a new part.
+			again, ins, err := tx.InsertPart(ctx, SMSPart{PDU: a2.PDU, Kind: PartDeliver, Sender: "10086", ReceivedMS: 9, ModemStore: "ME", ModemIndex: 2})
+			if err != nil || ins || again.ID != a2.ID || !again.Assembled || again.MessageID != "m1" {
+				t.Errorf("re-announced part: %+v inserted=%v err=%v", again, ins, err)
+			}
+			if pend, _ := tx.PendingParts(ctx); len(pend) != 0 {
+				t.Errorf("pending %+v", pend)
+			}
+
+			if ids, err := tx.DeleteThread(ctx, "+8613800138000", 1); err != nil || len(ids) != 1 {
+				t.Fatal(ids, err)
+			}
+			if pdu, sender, _ := raw(tx, th.ID); len(pdu) != 0 || sender != "" {
+				t.Errorf("part of a deleted thread: %x %q", pdu, sender)
+			}
+			if total, _, _ := tx.CountParts(ctx); total != 4 {
+				t.Errorf("parts %d, want all 4 rows kept", total)
 			}
 			return nil
 		})

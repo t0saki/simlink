@@ -169,7 +169,8 @@ func TestSyncCursorsAndPaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p1.Events) != 2 || !p1.HasMore || p1.Events[0].Seq != 1 || p1.Next != e.st.Epoch()+":2" {
+	// A paged snapshot carries the head it began at (5) in its cursor.
+	if len(p1.Events) != 2 || !p1.HasMore || p1.Events[0].Seq != 1 || p1.Next != e.st.Epoch()+":2:5" {
 		t.Fatalf("page 1: %+v", p1)
 	}
 	p2, _ := e.svc.Sync(e.ctx, p1.Next, 2)

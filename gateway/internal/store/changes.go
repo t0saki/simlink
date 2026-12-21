@@ -86,16 +86,16 @@ func (tx *Tx) HeadSeq(ctx context.Context) (int64, error) { return tx.metaInt(ct
 // superseded. Cursors below it may have missed something and must resync.
 func (tx *Tx) FloorSeq(ctx context.Context) (int64, error) { return tx.metaInt(ctx, "floor_seq") }
 
-// Changes returns up to limit entries with seq > after, in order, and
-// whether more follow. With snapshot set (a first sync from "0") pure
-// tombstones are skipped: their targets are already gone from the log, so
-// a client starting empty has nothing to apply them to.
-func (tx *Tx) Changes(ctx context.Context, after int64, limit int, snapshot bool) ([]Change, bool, error) {
+// Changes returns up to limit entries with after < seq <= upTo, in order,
+// and whether more follow below upTo. With snapshot set (a sync that began
+// at "0") pure tombstones are skipped: their targets are already gone from
+// the log, so a client starting empty has nothing to apply them to.
+func (tx *Tx) Changes(ctx context.Context, after, upTo int64, limit int, snapshot bool) ([]Change, bool, error) {
 	filter := ""
 	if snapshot {
 		filter = ` AND type NOT IN ('` + ChangeMessageDelete + `', '` + ChangeThreadDelete + `')`
 	}
-	rows, err := tx.tx.QueryContext(ctx, `SELECT seq, type, data FROM changes WHERE seq > ?`+filter+` ORDER BY seq LIMIT ?`, after, limit+1)
+	rows, err := tx.tx.QueryContext(ctx, `SELECT seq, type, data FROM changes WHERE seq > ? AND seq <= ?`+filter+` ORDER BY seq LIMIT ?`, after, upTo, limit+1)
 	if err != nil {
 		return nil, false, fmt.Errorf("store: changes: %w", err)
 	}

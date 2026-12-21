@@ -77,7 +77,25 @@ func (tx *Tx) DeleteMessage(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	n, _ := r.RowsAffected()
+	if n > 0 {
+		if err := tx.scrubDeletedParts(ctx); err != nil {
+			return false, err
+		}
+	}
 	return n > 0, nil
+}
+
+// scrubDeletedParts clears the raw PDU and sender of SMS parts whose
+// message no longer exists (deleted now, or before this was done). The row
+// and its pdu_hash stay: the hash is what makes a copy still on the module
+// (its delete not yet confirmed) or announced again count as already
+// stored instead of turning into a new message. Assembled parts are never
+// decoded again, so nothing needs the PDU.
+func (tx *Tx) scrubDeletedParts(ctx context.Context) error {
+	_, err := tx.exec(ctx, `UPDATE sms_parts SET pdu = x'', sender = ''
+		WHERE message_id IS NOT NULL AND (length(pdu) > 0 OR sender != '')
+			AND message_id NOT IN (SELECT id FROM messages)`)
+	return err
 }
 
 // MarkThreadRead marks received messages of peer with ts ≤ upTo as read and
@@ -100,6 +118,11 @@ func (tx *Tx) DeleteThread(ctx context.Context, peer string, upTo int64) ([]stri
 	}
 	if _, err := tx.exec(ctx, `DELETE FROM messages WHERE peer = ? AND ts <= ?`, peer, upTo); err != nil {
 		return nil, err
+	}
+	if len(ids) > 0 {
+		if err := tx.scrubDeletedParts(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return ids, nil
 }
