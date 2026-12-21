@@ -20,7 +20,10 @@
 #
 # The team and both bundle ids come from the two profiles: an app profile for
 # another bundle id re-brands the app, and the extension then has to be
-# <app bundle id>.<suffix>. Entitlements are built from the profiles as
+# <app bundle id>.<suffix>. A wildcard profile ("*", or a prefix such as
+# "com.example.*") keeps the bundle id the IPA has (the extension's follows
+# the app's) if the prefix matches it; a wildcard App ID cannot have push.
+# Entitlements are built from the profiles as
 # well: the keychain groups the app expects, plus aps-environment when the
 # app profile has push (a profile from a free account has none: the app
 # installs, but receives no pushes). docs/release.md has the background.
@@ -94,12 +97,26 @@ APP=$(find "$WORK/ipa/Payload" -maxdepth 1 -name '*.app' -type d | head -n 1)
 EXT=$(find "$APP/PlugIns" -maxdepth 1 -name '*.appex' -type d 2>/dev/null | head -n 1)
 [[ -n $EXT ]] || die "no notification service extension in the app"
 
+# The bundle id to sign with, from a profile's application identifier
+# without its prefix: an explicit id as it is, "*" or a matching prefix
+# wildcard ("com.example.*") the one the IPA has.
+pick_bundle() { # <app|extension> <profile's bundle id> <bundle id in the IPA>
+  local what=$1 profile=$2 ipa=$3
+  case $profile in
+    "*") echo "$ipa" ;;
+    *.\*)
+      [[ $ipa == "${profile%\*}"?* ]] ||
+        die "the $what profile is for $profile, which does not match the bundle id $ipa: use a profile for $ipa or a wildcard that covers it"
+      echo "$ipa"
+      ;;
+    *) echo "$profile" ;;
+  esac
+}
+
 OLD_BUNDLE=$(plist_get CFBundleIdentifier "$APP/Info.plist")
 OLD_EXT_BUNDLE=$(plist_get CFBundleIdentifier "$EXT/Info.plist")
-BUNDLE=${app_ident#*.}
-[[ $BUNDLE != "*" ]] || BUNDLE=$OLD_BUNDLE
-EXT_BUNDLE=${ext_ident#*.}
-[[ $EXT_BUNDLE != "*" ]] || EXT_BUNDLE="$BUNDLE${OLD_EXT_BUNDLE#"$OLD_BUNDLE"}"
+BUNDLE=$(pick_bundle app "${app_ident#*.}" "$OLD_BUNDLE")
+EXT_BUNDLE=$(pick_bundle extension "${ext_ident#*.}" "$BUNDLE${OLD_EXT_BUNDLE#"$OLD_BUNDLE"}")
 [[ $EXT_BUNDLE == "$BUNDLE".* ]] || die "the extension's bundle id ($EXT_BUNDLE) must start with the app's ($BUNDLE.)"
 
 echo "resign-ipa: app $BUNDLE, extension $EXT_BUNDLE"

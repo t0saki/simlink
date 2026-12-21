@@ -1,12 +1,27 @@
 # docker compose example for simlink-edge. Copy next to a config.json (from
 # config.example.json), then: docker compose up -d
 #
-# Two ways to expose it:
-#   - directly: "listen": "tcp:0.0.0.0:8443" in config.json and the port
-#     mapping below (the container has no privilege to bind 443 itself);
-#   - behind an SNI-passthrough proxy on the host: "listen":
-#     "unix:/run/simlink-edge/edge.sock" and the ./run bind mount instead of
-#     the port mapping (see nginx-stream.conf.example).
+# Two ways to expose it; config.example.json is written for the second.
+#   - directly, as this file stands: in config.json "listen":
+#     "tcp:0.0.0.0:8443", "proxy_protocol": false (with true, every
+#     connection without a PROXY header is dropped, logged at debug level
+#     only, ACME challenges included) and no "unix_mode"/"unix_group"; the
+#     port mapping below publishes it on 443 (the container has no
+#     privilege to bind 443 itself);
+#   - behind an SNI-passthrough proxy on the host (nginx-stream.conf.example,
+#     which sends PROXY headers: keep "proxy_protocol": true): "listen":
+#     "unix:/run/simlink-edge/edge.sock", the /run/simlink-edge mount and
+#     the proxy's group as the container's group (the lines marked "unix"
+#     below) instead of the port mapping. Leave "unix_group" out of
+#     config.json: the socket gets the container's group by itself, the
+#     image has no group names, and an unprivileged process cannot hand
+#     the socket to a group it is not in. The directory must exist and be
+#     writable by uid 65532 before the start (docker would create it owned
+#     by root), and /run is emptied at boot, so create it with tmpfiles.d:
+#       echo 'd /run/simlink-edge 0755 65532 33 -' >/etc/tmpfiles.d/simlink-edge.conf
+#       systemd-tmpfiles --create /etc/tmpfiles.d/simlink-edge.conf
+#     (33 is www-data, nginx's group on Debian; use your proxy's group id
+#     here and in "user".)
 
 services:
   simlink-edge:
@@ -18,14 +33,22 @@ services:
     image: ghcr.io/OWNER/simlink-edge:latest
     restart: unless-stopped
     user: "65532:65532"
+    # unix: user: "65532:33"
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     volumes:
-      - ./config.json:/etc/simlink-edge/config.json:ro
+      # Long form on purpose: a missing file is an error, not an empty
+      # directory created in its place.
+      - type: bind
+        source: ./config.json
+        target: /etc/simlink-edge/config.json
+        read_only: true
+        bind:
+          create_host_path: false
       - simlink-edge-certs:/var/lib/simlink-edge
-      # - ./run:/run/simlink-edge
+      # unix: - /run/simlink-edge:/run/simlink-edge
     ports:
       - "443:8443"
 

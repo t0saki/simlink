@@ -22,6 +22,7 @@ import (
 	"simlink/gateway/internal/modem/sim"
 	"simlink/gateway/internal/noise"
 	"simlink/gateway/internal/push"
+	"simlink/gateway/internal/sdnotify"
 	"simlink/gateway/internal/sealed"
 	"simlink/gateway/internal/store"
 )
@@ -259,6 +260,12 @@ func serve(ctx context.Context, cfg *settings, opts daemonOptions) (err error) {
 	if opts.ready != nil {
 		opts.ready(readyInfo{AdminSocket: cfg.adminSocket, LANAddr: g.lanAddr})
 	}
+	// Started: configuration, database, home key, APNs key and listeners
+	// are in place. The module and the edge link are not waited for: both
+	// may legitimately be absent and come later.
+	if err := sdnotify.Notify(sdnotify.Ready); err != nil {
+		log.Error("NOTIFY_SOCKET is set but writing READY failed: the service manager will stop this service at its start timeout", "err", err)
+	}
 
 	var runErr error
 	select {
@@ -267,6 +274,7 @@ func serve(ctx context.Context, cfg *settings, opts daemonOptions) (err error) {
 	case runErr = <-fatal:
 		log.Error("shutting down after a fatal error", "err", runErr)
 	}
+	_ = sdnotify.Notify(sdnotify.Stopping)
 
 	// 1. Nothing new: no admin requests, no new LAN connections, no edge.
 	_ = adminSrv.Close()

@@ -31,10 +31,20 @@ import (
 	"time"
 
 	"simlink/gateway/internal/edge"
+	"simlink/gateway/internal/sdnotify"
 )
 
 // version is set at build time with -ldflags "-X main.version=…".
 var version = "dev"
+
+// HTTP/2 liveness: a connection on which nothing has been read for
+// h2SendPingTimeout gets a PING, and is closed when the answer has not come
+// within h2PingTimeout. A dead phone is noticed within 45 s, three of
+// home's 15 s keepalives (docs/transport.md). Variables for the tests.
+var (
+	h2SendPingTimeout = 30 * time.Second
+	h2PingTimeout     = 15 * time.Second
+)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -146,6 +156,13 @@ func serve(ctx context.Context, cfg *settings, logw io.Writer, ready func(net.Ad
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    16 << 10,
 		TLSConfig:         tlsCfg, // also enables HTTP/2 when "h2" is offered
+		// IdleTimeout does not apply while an HTTP/2 connection has open
+		// streams, and an event stream whose phone vanished (network change)
+		// keeps accepting home's small keepalives for as long as the
+		// kernel keeps retransmitting: ping a connection that has been
+		// silent, and close it (ending its streams and freeing their
+		// per-source slots) when the ping goes unanswered.
+		HTTP2: &http.HTTP2Config{SendPingTimeout: h2SendPingTimeout, PingTimeout: h2PingTimeout},
 		// TLS handshake failures from scanners are routine; keep them at
 		// debug level.
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug),
@@ -160,11 +177,18 @@ func serve(ctx context.Context, cfg *settings, logw io.Writer, ready func(net.Ad
 
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
+	// Started: configuration, certificates (or the ACME cache settings) and
+	// the listener are in place. Certificate issuance and home's link come
+	// later and are not waited for.
+	if err := sdnotify.Notify(sdnotify.Ready); err != nil {
+		log.Error("NOTIFY_SOCKET is set but writing READY failed: the service manager will stop this service at its start timeout", "err", err)
+	}
 	select {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
 	}
+	_ = sdnotify.Notify(sdnotify.Stopping)
 	log.Info("shutting down")
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

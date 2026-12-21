@@ -85,7 +85,7 @@ if [ "$udev" -eq 1 ]; then
 		echo "keeping /etc/default/simlink-ec20"
 	fi
 	run udevadm control --reload
-	run udevadm trigger --subsystem-match=tty --action=add
+	run udevadm trigger --subsystem-match=tty --subsystem-match=usbmisc --action=add
 fi
 
 run systemctl daemon-reload
@@ -98,7 +98,9 @@ else
 Installed, not started. Next:
   1. edit /etc/simlink-gateway/config.json and /etc/simlink-gateway/secrets.env
   2. put the APNs key at the path in config.json (chmod 0640, group $user)
-  3. sudo -u $user /usr/local/bin/simlink-gateway run -config /etc/simlink-gateway/config.json -check
+  3. check the configuration with the service's environment (secrets.env is
+     root's to read, so it is loaded as root before switching to $user):
+     sudo sh -c 'set -a; . /etc/simlink-gateway/secrets.env; set +a; exec runuser -u $user -- /usr/local/bin/simlink-gateway run -config /etc/simlink-gateway/config.json -check'
   4. sudo systemctl enable --now simlink-gateway
   5. sudo -u $user simlink-gateway pair -config /etc/simlink-gateway/config.json
 MSG

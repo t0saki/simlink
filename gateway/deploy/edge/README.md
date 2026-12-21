@@ -49,7 +49,7 @@ are rejected. See `config.example.json`.
 | Field | Default | Meaning |
 |---|---|---|
 | `listen` | required | `tcp:HOST:PORT`, `HOST:PORT`, or `unix:/path.sock` |
-| `unix_mode`, `unix_group` | — | permissions of a unix socket, e.g. `"0660"` and nginx's group (a name, or a numeric id where names cannot be resolved, as in the container image) |
+| `unix_mode`, `unix_group` | — | permissions of a unix socket, e.g. `"0660"` and nginx's group (a name, or a numeric id where names cannot be resolved, as in the container image). Without privileges the edge can only give the socket to a group it is a member of |
 | `proxy_protocol` | `false` | expect a PROXY protocol v1/v2 header on every connection and take the client address from it; connections without one are dropped |
 | `tls` | required | `autocert`, `files` or `off` |
 | `hostname`, `cert_cache` | — | `autocert`: the one name certificates are issued for, and the cache directory |
@@ -118,6 +118,19 @@ On SIGTERM the edge ends all home connections and phone streams and exits
 within a few seconds; home reconnects with backoff, and the app treats the
 dropped streams as transport errors and reconnects too.
 
+An HTTP/2 connection on which the phone has sent nothing for 30 s gets a
+PING, and is closed when no answer comes within 15 s. This ends the event
+streams of a phone that vanished without closing its connection (a
+network change, say) and frees their `max_streams_per_source` slots,
+instead of leaving them to the kernel's retransmission timeout. The PING
+travels inside TLS, so it works the same behind an SNI-passthrough proxy.
+
+The edge tells systemd when it has started (`sd_notify` `READY=1`, once
+the configuration, TLS settings and listener are in place; it does not
+wait for a certificate or for home) and when it stops. It only does so
+when `$NOTIFY_SOCKET` is set: under the plain unit (`Type=simple`) nothing
+changes.
+
 ## Containers
 
 CI publishes the image as `ghcr.io/<owner>/simlink-edge` (`linux/amd64`
@@ -130,14 +143,40 @@ certificate cache) on a volume or a host directory owned by that user.
 - `simlink-edge.container`: a Podman Quadlet unit. The image runs as an
   ordinary systemd service (`systemctl status simlink-edge`,
   `journalctl -u simlink-edge`), and `podman-auto-update.timer` upgrades
-  it when the tag moves, going back to the previous image if the new one
-  does not start.
+  it when the tag moves. As shipped the unit leaves `Notify=true`
+  commented out, and auto-update rolls back only an image whose container
+  cannot be created or started. Enabling it buys more: a restart then only
+  succeeds once the edge has reported `READY=1`, so a new image whose
+  daemon fails during start-up (a configuration it rejects, a socket it
+  cannot bind, unreadable certificate files) is rolled back to the
+  previous one too. A crash after `READY=1` is not. Precondition: an image
+  newer than 0.1.0, both the running one and any it could be rolled back
+  to (0.1.0 never reports ready). After enabling it, `systemctl
+  daemon-reload && systemctl restart simlink-edge`, then check that
+  `systemctl show -p ActiveState simlink-edge` says `active` (not
+  `activating`) and that `journalctl -u simlink-edge` has no
+  `NOTIFY_SOCKET is set but writing READY failed` error. If `READY=1`
+  never arrives (an image that does not send it, or a notify socket the
+  container cannot write), systemd kills the edge when `TimeoutStartSec`
+  runs out and, with `Restart=always`, starts it again: a loop that
+  restarts it every `TimeoutStartSec`, cutting home's link and dropping
+  any call in progress each time. Comment the line out again if that
+  happens.
 - `compose.example.yaml`: docker compose. For automatic upgrades run an
-  updater such as watchtower next to it.
+  updater such as watchtower next to it. The file is set up for listening
+  directly (`"listen": "tcp:0.0.0.0:8443"`, `"proxy_protocol": false`,
+  published on 443); its header lists what to change for the unix socket.
 
 Behind an SNI-passthrough proxy the socket must be the proxy's to open:
-run the container with the proxy's group as its group (as the Quadlet unit
-does) or set `"unix_group"` to that group's numeric id.
+run the container with the proxy's group as its group (`Group=33` in the
+Quadlet unit, `user: "65532:33"` in compose, 33 being www-data on Debian)
+and leave `"unix_group"` out; the socket then gets that group by itself.
+An unprivileged process can only give the socket to a group it is a
+member of, so naming any other group fails the start. The socket's
+directory (`/run/simlink-edge`) must exist and be writable by uid 65532:
+the Quadlet unit creates it, with compose use tmpfiles.d (see the
+compose file). Listening directly on TCP instead, set `"proxy_protocol":
+false`: with `true` every connection without a PROXY header is dropped.
 
 ## Logs
 

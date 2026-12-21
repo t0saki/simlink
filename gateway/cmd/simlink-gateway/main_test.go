@@ -618,3 +618,64 @@ func TestPairingLimitLiftedUnderDevAdmin(t *testing.T) {
 		})
 	}
 }
+
+// notifySocket stands in for the socket systemd or podman passes in
+// $NOTIFY_SOCKET.
+func notifySocket(t *testing.T) *net.UnixConn {
+	t.Helper()
+	sock := filepath.Join(shortDir(t), "notify.sock")
+	c, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: sock, Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	t.Setenv("NOTIFY_SOCKET", sock)
+	return c
+}
+
+func readNotify(c *net.UnixConn, wait time.Duration) (string, error) {
+	_ = c.SetReadDeadline(time.Now().Add(wait))
+	b := make([]byte, 256)
+	n, err := c.Read(b)
+	return string(b[:n]), err
+}
+
+// TestDaemonNotifiesReady: the daemon reports READY=1 once it is serving,
+// without waiting for a module that is not plugged in, and STOPPING=1 when
+// it shuts down. A start that fails reports nothing, so systemd (and
+// podman auto-update with Notify=true) sees the failure.
+func TestDaemonNotifiesReady(t *testing.T) {
+	ns := notifySocket(t)
+	dir := shortDir(t)
+	cfg := writeConfig(t, fmt.Sprintf(`{"data_dir": %q, "admin_socket": %q,
+		"modem": {"kind": "ec20", "at_path": %q, "pcm_path": %q},
+		"lan": {"enabled": true, "listen": "127.0.0.1:0"}}`,
+		filepath.Join(dir, "data"), filepath.Join(dir, "admin.sock"), filepath.Join(dir, "no-at"), filepath.Join(dir, "no-pcm")))
+	d := startDaemon(t, cfg)
+	if got, err := readNotify(ns, 5*time.Second); err != nil || got != "READY=1" {
+		t.Fatalf("ready: %q %v", got, err)
+	}
+	if code := adminGet(t, d.info.AdminSocket, "/admin/status", nil); code != http.StatusOK {
+		t.Fatalf("status %d after READY", code)
+	}
+	d.stop()
+	if got, err := readNotify(ns, 5*time.Second); err != nil || got != "STOPPING=1" {
+		t.Fatalf("stopping: %q %v", got, err)
+	}
+
+	// The LAN port is taken: the start fails and READY never comes.
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	dir2 := shortDir(t)
+	cfg2 := writeConfig(t, fmt.Sprintf(`{"data_dir": %q, "admin_socket": %q, "modem": {"kind": "sim"},
+		"lan": {"enabled": true, "listen": %q}}`, filepath.Join(dir2, "data"), filepath.Join(dir2, "admin.sock"), busy.Addr().String()))
+	if _, err := cli(t, "run", "-config", cfg2); err == nil || !strings.Contains(err.Error(), "lan listener") {
+		t.Fatalf("start with a busy port: %v", err)
+	}
+	if got, err := readNotify(ns, 300*time.Millisecond); err == nil {
+		t.Fatalf("failed start notified %q", got)
+	}
+}

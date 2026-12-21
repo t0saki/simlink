@@ -36,7 +36,7 @@ python3 mock_gateway.py --apns-key … --apns-key-id … --apns-team-id … --ap
 | `DELETE /v1/device` | 解除配对，token 立即失效 |
 | `GET /v1/config` | SIM 号码、SIP 账号、功能开关 |
 | `GET /v1/status` | 模块状态 |
-| `GET /v1/sync?since=&limit=` | 增量拉取变更事件；首次传 `since=0`，之后原样带回上次的 `next`（形如 `<epoch>:<seq>`） |
+| `GET /v1/sync?since=&limit=` | 增量拉取变更事件；首次传 `since=0`，之后原样带回上次的 `next`（不透明字符串；mock 发的是 `<epoch>:<seq>`，Go 网关全量同步的中间页可能带第三段） |
 | `POST /v1/messages` | 发短信，`client_id` 作幂等键 |
 | `DELETE /v1/messages/{id}` | 删一条（幂等，不存在也返回 204） |
 | `POST /v1/threads/read` | 把某个会话标为已读（`peer` 可以是空串：隐藏号码会话） |
@@ -210,7 +210,7 @@ curl -s -H "Authorization: Bearer $T" -X POST $B/mock/sip/calls/$ID/hangup
 - 发给 `10086`：5 秒后会收到一条回复。
 - 模块掉线时发短信返回 503。
 - 来电或去电期间模块处于"通话中"，这期间再来一通会返回 409。
-- 同步游标 `next` 形如 `<epoch>:<seq>`。epoch 在 mock 启动和 `POST /admin/reset` 时随机换新。
+- 同步游标 `next` 对 app 是不透明字符串。mock 发的是 `<epoch>:<seq>`（mock 保留全部删除事件、从不清理，全量同步也只用这种两段形式；Go 网关全量同步的中间页可能带第三段，见 `docs/api.md` 3.2）。epoch 在 mock 启动和 `POST /admin/reset` 时随机换新。
   `since` 不是 `0`、格式认不出、epoch 对不上（mock 重启或重置过）、或 seq 比当前序号还大时返回 410，app 应清空本地数据从 `0` 重新同步。
   没有 epoch 的话，重置后序号重新涨过 app 的旧游标时，旧游标会被当成有效的，重置后的前几条事件就被静默漏掉了。
 - 事件流每 15 秒发一次 `: keepalive` 注释。

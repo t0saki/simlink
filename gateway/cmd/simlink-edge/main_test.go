@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/net/http2"
+
 	"simlink/gateway/internal/edge"
 )
 
@@ -218,5 +220,119 @@ func TestServeUnixSocket(t *testing.T) {
 	b, _ := io.ReadAll(c)
 	if !strings.HasPrefix(string(b), "HTTP/1.1 404") {
 		t.Fatalf("got %q", b)
+	}
+}
+
+// TestServeNotifiesReady: READY=1 once listening (no home connected, no
+// certificate issued yet), STOPPING=1 on shutdown.
+func TestServeNotifiesReady(t *testing.T) {
+	dir, err := os.MkdirTemp("", "sedn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	sock := filepath.Join(dir, "notify.sock")
+	ns, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: sock, Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ns.Close()
+	t.Setenv("NOTIFY_SOCKET", sock)
+	read := func() string {
+		t.Helper()
+		_ = ns.SetReadDeadline(time.Now().Add(5 * time.Second))
+		b := make([]byte, 256)
+		n, err := ns.Read(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b[:n])
+	}
+
+	m := baseConfig()
+	m["tls"], m["hostname"], m["cert_cache"] = "autocert", "relay.example.com", filepath.Join(dir, "certs")
+	_, stop := start(t, m)
+	if got := read(); got != "READY=1" {
+		t.Fatalf("got %q", got)
+	}
+	stop()
+	if got := read(); got != "STOPPING=1" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// TestServeH2PingsSilentPeer: an HTTP/2 connection whose peer stops
+// answering is pinged and closed, so its streams end and free their
+// per-source slots instead of waiting for the kernel to give up.
+func TestServeH2PingsSilentPeer(t *testing.T) {
+	sendPing, pingTimeout := h2SendPingTimeout, h2PingTimeout
+	h2SendPingTimeout, h2PingTimeout = 300*time.Millisecond, 300*time.Millisecond
+	defer func() { h2SendPingTimeout, h2PingTimeout = sendPing, pingTimeout }()
+
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(4), Subject: pkix.Name{CommonName: "relay.example.com"},
+		DNSNames: []string{"relay.example.com"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+	}
+	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	dir := t.TempDir()
+	cf, kf := filepath.Join(dir, "c.pem"), filepath.Join(dir, "k.pem")
+	os.WriteFile(cf, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600)
+	kb, _ := x509.MarshalECPrivateKey(key)
+	os.WriteFile(kf, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kb}), 0o600)
+	leaf, _ := x509.ParseCertificate(der)
+	pool := x509.NewCertPool()
+	pool.AddCert(leaf)
+
+	m := baseConfig()
+	m["tls"], m["cert_file"], m["key_file"] = "files", cf, kf
+	addr, stop := start(t, m)
+	defer stop()
+
+	c, err := tls.Dial("tcp", addr, &tls.Config{ServerName: "relay.example.com", RootCAs: pool, NextProtos: []string{"h2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if p := c.ConnectionState().NegotiatedProtocol; p != "h2" {
+		t.Fatalf("ALPN %q", p)
+	}
+	if _, err := io.WriteString(c, http2.ClientPreface); err != nil {
+		t.Fatal(err)
+	}
+	fr := http2.NewFramer(c, c)
+	if err := fr.WriteSettings(); err != nil {
+		t.Fatal(err)
+	}
+	// From here on the client acknowledges the server's settings and then
+	// goes silent: no PING answers. Without liveness probing the server
+	// would keep the connection for IdleTimeout (2 minutes) or, with an
+	// open stream, indefinitely.
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	pinged := false
+	for {
+		f, err := fr.ReadFrame()
+		if err != nil {
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				t.Fatalf("connection still open after 5 s (pinged %v)", pinged)
+			}
+			break // closed by the server
+		}
+		switch f := f.(type) {
+		case *http2.SettingsFrame:
+			if !f.IsAck() {
+				if err := fr.WriteSettingsAck(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		case *http2.PingFrame:
+			if !f.IsAck() {
+				pinged = true
+			}
+		}
+	}
+	if !pinged {
+		t.Fatal("closed without a PING first")
 	}
 }

@@ -10,6 +10,19 @@
 # /dev/ec20/at and /dev/ec20/pcm exist and belong to the container's user.
 # They are bind-mounted as a directory: when the module re-enumerates the
 # helper replaces the nodes and the running container sees the new ones.
+# docker creates an empty /dev/ec20 when the module is absent; runtimes
+# that refuse a missing bind source (podman) need "mkdir -p /dev/ec20"
+# first.
+#
+# The container runs as uid 65532 and reads the mounted files with the
+# host's owner and mode: config.json must be readable by it (it holds no
+# secrets when the edge URLs stay in secrets.env, so 0644 will do), and
+# AuthKey.p8 should belong to it (chown 65532:65532, chmod 0400).
+#
+# config.example.json turns APNs on, so AuthKey.p8 must be next to this
+# file. Without push notifications: remove the AuthKey.p8 entry below, drop
+# "key_file" from the "apns" section of config.json and the SIMLINK_APNS_*
+# lines from secrets.env.
 
 services:
   simlink-gateway:
@@ -29,8 +42,24 @@ services:
       - no-new-privileges:true
     env_file: ./secrets.env
     volumes:
-      - ./config.json:/etc/simlink-gateway/config.json:ro
-      # - ./AuthKey.p8:/etc/simlink-gateway/AuthKey.p8:ro
+      # Long syntax with create_host_path: false for the two files: with
+      # the short form a missing source becomes an empty directory on the
+      # host, the gateway fails to read it and restarts in a loop, and a
+      # file copied there later lands inside that directory. Here a missing
+      # file stops "docker compose up" with an error instead. (A directory
+      # left by an earlier short-form run must be removed first.)
+      - type: bind
+        source: ./config.json
+        target: /etc/simlink-gateway/config.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./AuthKey.p8
+        target: /etc/simlink-gateway/AuthKey.p8
+        read_only: true
+        bind:
+          create_host_path: false
       - simlink-data:/var/lib/simlink-gateway
       - simlink-run:/run/simlink-gateway
       - /dev/ec20:/dev/ec20

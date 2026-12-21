@@ -74,7 +74,7 @@ entitlements 文件和两个 `Info.plist` 里留着占位符 `$(AppIdentifierPre
 
 `SimlinkSharedKeychainGroup` 没替换时 app 照常工作，只是不和扩展共享推送密钥：通知里显示不了短信正文和来电号码，只有占位文案。
 
-仓库里的 `scripts/resign-ipa.sh` 把下面这些步骤做完：团队、两个 bundle id 和推送环境都从两份描述文件里读，entitlements 按描述文件现生成，所以不需要 Release 里那两份 entitlements 文件，也不用手工替换占位符。扩展可以用通配描述文件（`<前缀>.*`）。加 `--install <设备>` 会顺带用 `devicectl` 装到手机上。
+仓库里的 `scripts/resign-ipa.sh` 把下面这些步骤做完：团队、两个 bundle id 和推送环境都从两份描述文件里读，entitlements 按描述文件现生成，所以不需要 Release 里那两份 entitlements 文件，也不用手工替换占位符。两份描述文件都可以是通配的：`<前缀>.*` 保留 IPA 里原有的 bundle id；`<前缀>.com.example.*` 这样的前缀通配也保留原有的 id，但 id 必须以 `com.example.` 开头，不匹配时脚本报错退出（扩展的 id 跟着 app 的走）。注意通配 App ID 开不了 Push Notifications，app 用通配描述文件就收不到推送。加 `--install <设备>` 会顺带用 `devicectl` 装到手机上。
 
 ```sh
 security find-identity -v -p codesigning      # 找签名身份
@@ -99,6 +99,13 @@ for p in "$APP/Info.plist" "$EXT/Info.plist"; do
 done
 # entitlements 是 XML 文本，可以直接替换
 sed -i '' "s/\$(AppIdentifierPrefix)/$TEAM./g" Simlink.entitlements SimlinkNotificationService.entitlements
+# 文件里没有、但签名里要有的两项：应用标识（<前缀>.<bundle id>）和团队，
+# 缺了 iOS 对不上描述文件，通常装不上（resign-ipa.sh 也是这样补的）
+plutil -insert application-identifier -string "$TEAM.$BUNDLE" Simlink.entitlements
+plutil -insert application-identifier -string "$TEAM.$BUNDLE.NotificationService" SimlinkNotificationService.entitlements
+for e in Simlink.entitlements SimlinkNotificationService.entitlements; do
+  plutil -insert 'com\.apple\.developer\.team-identifier' -string "$TEAM" "$e"
+done
 
 cp ext.mobileprovision "$EXT/embedded.mobileprovision"
 cp app.mobileprovision "$APP/embedded.mobileprovision"

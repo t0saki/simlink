@@ -17,6 +17,20 @@
 # container's user. /dev/ec20/at and /dev/ec20/pcm come from
 # 99-simlink-ec20.rules with EC20_OWNER / EC20_GROUP set to that user.
 # Replace OWNER with the account that hosts the repository.
+#
+# The container's user must be able to read config.json and AuthKey.p8:
+# the bind mounts keep the host's owner and mode. Files left by install.sh
+# or the systemd unit are 0640 root:simlink, which uid 65532 cannot read.
+# Either set User=, Group= and the ids in the first ExecStartPre= below to
+# the numeric ids of that "simlink" account (id simlink), so the existing
+# files, /var/lib/simlink-gateway and the /dev/ec20 nodes keep their owner,
+# or give the files to 65532 (chown 65532:65532, keep AuthKey.p8 0400 or
+# 0440).
+#
+# Without APNs (no push notifications): remove the AuthKey.p8 Volume= line
+# (podman refuses to start when a bind-mount source is missing), drop
+# "key_file" from the "apns" section of config.json and the SIMLINK_APNS_*
+# lines from secrets.env.
 
 [Unit]
 Description=Simlink gateway
@@ -27,8 +41,33 @@ Wants=network-online.target
 Image=ghcr.io/OWNER/simlink-gateway:latest
 ContainerName=simlink-gateway
 # "podman auto-update" pulls a newer image for this tag, restarts the
-# service, and goes back to the previous image if the start fails.
+# service, and goes back to the previous image if the restart fails.
 AutoUpdate=registry
+# Notify=true is opt-in. Without it a start counts as successful as soon
+# as the process runs, so auto-update only rolls back an image whose
+# container cannot be created or started.
+#
+# What it buys: images newer than 0.1.0 report READY over sd_notify once
+# configuration, database, keys and listeners are in place (not waiting
+# for the module or the edge). With Notify=true the restart only succeeds
+# then, so auto-update also rolls back a new image whose daemon fails
+# during start-up (configuration it rejects, a failed database migration,
+# a socket it cannot bind). A crash after READY is never rolled back.
+#
+# Precondition: the running image, and any image auto-update could roll
+# back to, is newer than 0.1.0 (0.1.0 never sends READY).
+#
+# After enabling: systemctl daemon-reload && systemctl restart
+# simlink-gateway; "systemctl show -p ActiveState simlink-gateway" must
+# say active (not activating), and "journalctl -u simlink-gateway" must
+# show no "NOTIFY_SOCKET is set but writing READY failed" error.
+#
+# If READY never arrives (an image that does not send it, or a notify
+# socket the container cannot write), systemd kills the service when
+# TimeoutStartSec below runs out and, with Restart=always, starts it again:
+# a loop that restarts the gateway every TimeoutStartSec and drops any call
+# in progress each time. Comment the line out again if that happens.
+#Notify=true
 # The gateway only dials out; the host's network saves a NAT hop for audio.
 Network=host
 User=65532
@@ -56,8 +95,16 @@ PodmanArgs=--stop-timeout=40
 
 [Service]
 ExecStartPre=/usr/bin/install -d -o 65532 -g 65532 -m 0750 /run/simlink-gateway
+# The bind mount needs /dev/ec20 to exist, and the udev helper only makes
+# it when the module appears: without this the gateway could not start
+# (and serve history and settings) while the module is unplugged. The
+# helper puts the nodes into this same directory later. mkdir -p leaves an
+# existing directory (or a mount point) alone.
+ExecStartPre=/bin/mkdir -p /dev/ec20
 Restart=always
 RestartSec=3s
+# Covers pulling the image on a first start as well as, with Notify=true,
+# waiting for READY (the gateway itself needs a second or two).
 TimeoutStartSec=300s
 TimeoutStopSec=60s
 

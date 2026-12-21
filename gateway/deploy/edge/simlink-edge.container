@@ -13,10 +13,14 @@
 # As written the edge listens on a unix socket for an SNI-passthrough proxy
 # on the host ("listen": "unix:/run/simlink-edge/edge.sock", "unix_mode":
 # "0660"). The container's group is the proxy's group (33 is www-data on
-# Debian), so the socket it creates is the proxy's to open; leave
-# "unix_group" out of the configuration or give it as a number, since the
-# image has no group names. To listen on 443 directly instead, use
-# "listen": "tcp:0.0.0.0:443" and add AddCapability=NET_BIND_SERVICE.
+# Debian), so the socket it creates already belongs to that group and is
+# the proxy's to open. Leave "unix_group" out of the configuration: the
+# image has no group names to look up, and an unprivileged process can only
+# hand the socket to a group it is a member of (here, 33 itself). To listen
+# on 443 directly instead, use "listen": "tcp:0.0.0.0:443" with
+# "proxy_protocol": false (with true, every connection lacking a PROXY
+# header is dropped, logged at debug level only) and add
+# AddCapability=NET_BIND_SERVICE.
 
 [Unit]
 Description=Simlink edge relay
@@ -27,8 +31,34 @@ Wants=network-online.target
 Image=ghcr.io/OWNER/simlink-edge:latest
 ContainerName=simlink-edge
 # "podman auto-update" pulls a newer image for this tag, restarts the
-# service, and goes back to the previous image if the start fails.
+# service, and goes back to the previous image if the restart fails.
 AutoUpdate=registry
+# Notify=true is opt-in. Without it a start counts as successful as soon
+# as the process runs, so auto-update only rolls back an image whose
+# container cannot be created or started.
+#
+# What it buys: images newer than 0.1.0 report READY over sd_notify once
+# configuration, TLS settings and listener are in place (not waiting for a
+# certificate or for home). With Notify=true the restart only succeeds
+# then, so auto-update also rolls back a new image whose daemon fails
+# during start-up (configuration it rejects, a socket it cannot bind,
+# unreadable certificate files). A crash after READY is never rolled back.
+#
+# Precondition: the running image, and any image auto-update could roll
+# back to, is newer than 0.1.0 (0.1.0 never sends READY).
+#
+# After enabling: systemctl daemon-reload && systemctl restart
+# simlink-edge; "systemctl show -p ActiveState simlink-edge" must say
+# active (not activating), and "journalctl -u simlink-edge" must show no
+# "NOTIFY_SOCKET is set but writing READY failed" error.
+#
+# If READY never arrives (an image that does not send it, or a notify
+# socket the container cannot write), systemd kills the service when
+# TimeoutStartSec below runs out and, with Restart=always, starts it again:
+# a loop that restarts the edge every TimeoutStartSec, cutting home's link
+# and dropping any call in progress each time. Comment the line out again
+# if that happens.
+#Notify=true
 Network=host
 User=65532
 Group=33
@@ -45,6 +75,8 @@ Volume=/run/simlink-edge:/run/simlink-edge
 ExecStartPre=/usr/bin/install -d -o 65532 -g 33 -m 0755 /run/simlink-edge
 Restart=always
 RestartSec=2s
+# Covers pulling the image on a first start as well as, with Notify=true,
+# waiting for READY (the edge itself needs well under a second).
 TimeoutStartSec=300s
 TimeoutStopSec=20s
 

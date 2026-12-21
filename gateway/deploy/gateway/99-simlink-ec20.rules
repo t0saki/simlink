@@ -10,8 +10,14 @@
 # place when the module comes back.
 #
 # Install: /etc/udev/rules.d/99-simlink-ec20.rules and
-# /usr/local/libexec/simlink-ec20-dev, then
-#   udevadm control --reload && udevadm trigger --subsystem-match=tty
+# /usr/local/libexec/simlink-ec20-dev, then (--action=add: the nodes are
+# made on "add" events, and a plain trigger sends "change")
+#   udevadm control --reload
+#   udevadm trigger --action=add --subsystem-match=tty --subsystem-match=usbmisc
+
+# The QMI control port (interface 04, unused): ModemManager could otherwise
+# still drive the module through it.
+SUBSYSTEM=="usbmisc", KERNEL=="cdc-wdm[0-9]*", ATTRS{idVendor}=="2c7c", ATTRS{idProduct}=="0125", ENV{ID_MM_DEVICE_IGNORE}="1"
 
 SUBSYSTEM!="tty", GOTO="simlink_ec20_end"
 KERNEL!="ttyUSB[0-9]*", GOTO="simlink_ec20_end"
