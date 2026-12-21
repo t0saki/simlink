@@ -222,6 +222,11 @@ func (d *Driver) sessionEnded(s *session, err error) {
 	if c != nil {
 		pump, pcm, audio = c.pump, c.pcm, c.audioOn || c.pump != nil
 		c.pump, c.pcm, c.audioOn = nil, nil, false
+		if audio {
+			// Armed before anyone can see the call end; refined below
+			// once the audio port is really closed.
+			d.audioEnd = time.Now()
+		}
 		if c.announced {
 			c.call.State = modem.CallEnded
 			c.call.Reason = modem.EndModemLost
