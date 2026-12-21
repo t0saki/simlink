@@ -1,0 +1,105 @@
+# Builds an unsigned Simlink.ipa and attaches it to the GitHub Release.
+#
+#   Simlink-<version>-unsigned.ipa           Release build, no signature
+#   Simlink-<version>-unsigned.ipa.sha256
+#   Simlink.entitlements                     for re-signing the app
+#   SimlinkNotificationService.entitlements  and its notification extension
+#
+# Triggers:
+#   v* tag              version from the tag ("v1.2.3" -> 1.2.3); the files
+#                       go to the release of that tag (created with generated
+#                       notes if it does not exist yet)
+#   workflow_dispatch   on a branch: version from Base.xcconfig plus "-dev",
+#                       workflow artifact only; on a tag with publish=true:
+#                       same as a tag push
+#
+# The IPA must be re-signed with one's own Apple developer identity before it
+# installs (docs/release.md). No certificate or profile lives in this repo.
+# The container images of the same tag come from images.yml.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Attach to the GitHub Release (only when run on a v* tag)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      OUT: ${{ github.workspace }}/ios/build/release
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: select Xcode 27.3
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.3.app
+          xcodebuild -version
+
+      - name: install xcodegen
+        run: command -v xcodegen || brew install xcodegen
+
+      - id: version
+        name: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=${GITHUB_REF_NAME#v}
+          else
+            base=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*([0-9.]+).*/\1/p' ios/Config/Base.xcconfig | tail -n 1)
+            version=$base-dev
+          fi
+          # Tag names may hold shell characters; accept only a plain version.
+          if ! [[ $version =~ ^[0-9]+(\.[0-9]+){0,2}(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::not a version: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: scripts/build-ipa.sh --version "$VERSION" --build "$GITHUB_RUN_NUMBER" --output "$OUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Simlink-${{ steps.version.outputs.version }}-unsigned
+          path: |
+            ${{ env.OUT }}/*.ipa
+            ${{ env.OUT }}/*.sha256
+            ${{ env.OUT }}/*.entitlements
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: ${{ env.OUT }}/work/*.log
+          if-no-files-found: ignore
+
+      - name: publish to the release
+        if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"
+          fi
+          gh release upload "$TAG" --clobber \
+            "$OUT"/*.ipa "$OUT"/*.sha256 "$OUT"/*.entitlements

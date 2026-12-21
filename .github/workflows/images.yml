@@ -1,0 +1,98 @@
+# Builds the gateway and edge container images and publishes them to GHCR.
+#
+#   ghcr.io/<owner>/simlink-gateway
+#   ghcr.io/<owner>/simlink-edge
+#
+# Tags:
+#   v* tag           the version ("1.2.3", "1.2") and "latest"
+#   default branch   "main" and "sha-<commit>"
+#   pull request     "pr-<n>", built but not pushed
+#   manual run       the name of the branch it runs on
+#
+# "latest" therefore moves only when a version is tagged: a host that follows
+# it (watchtower, podman auto-update) upgrades on releases, not on every
+# push. Follow "main" instead to track the branch.
+name: images
+
+on:
+  push:
+    branches: [main]
+    # Version tags only ("v1.2.3", "v1.2.3-rc1"): anything else would give
+    # the image no tag at all.
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+    paths:
+      - "gateway/**"
+      - ".github/workflows/images.yml"
+      # The Go tests compare these with their own copy of the vectors.
+      - "ios/Packages/SimlinkKit/Tests/SimlinkCoreTests/Fixtures/**"
+  pull_request:
+    paths:
+      - "gateway/**"
+      - ".github/workflows/images.yml"
+      - "ios/Packages/SimlinkKit/Tests/SimlinkCoreTests/Fixtures/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gateway/go.mod
+          cache-dependency-path: gateway/go.sum
+      - name: vet and test
+        working-directory: gateway
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [gateway, edge]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/simlink-${{ matrix.name }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=branch
+            type=sha,format=short,enable={{is_default_branch}}
+            type=ref,event=pr
+      - uses: docker/build-push-action@v6
+        with:
+          context: gateway
+          file: gateway/deploy/${{ matrix.name }}/Dockerfile
+          # The Go toolchain cross-compiles on the build platform, so the
+          # second architecture costs seconds, not an emulated build.
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
