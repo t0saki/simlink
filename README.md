@@ -134,7 +134,7 @@ xcrun simctl launch "iPhone 18 Pro" "$(/usr/libexec/PlistBuddy -c 'Print CFBundl
   `X.Y.Z`、`X.Y` 和 `latest`，推到默认分支出 `main`。跟着 `latest` 自动升级的主机只在发版时更新。
 - **怎么跑**：`gateway/deploy/` 里三种方式任选，配置文件相同：直接跑二进制的 systemd 单元（`install.sh`）、
   docker compose（自动升级配 watchtower 一类的更新器）、Podman Quadlet（镜像跑成 systemd 服务，`podman auto-update`
-  定时升级，新镜像起不来自动退回）。模块所在的机器装 udev 规则得到 `/dev/ec20/at`、`/dev/ec20/pcm`。
+  定时升级；单元里打开 `Notify=true` 后，新镜像在启动阶段失败会自动退回）。模块所在的机器装 udev 规则得到 `/dev/ec20/at`、`/dev/ec20/pcm`。
   步骤见 [gateway/README.md](gateway/README.md) 的"部署"和 [gateway/deploy/edge/README.md](gateway/deploy/edge/README.md)。
 - **app**：每个版本的 Release 里有一个**未签名**的 IPA。iOS 只装签过名的包，所以要用自己的 Apple 开发者身份重签：
   `scripts/resign-ipa.sh --ipa … --identity … --app-profile … --ext-profile … [--install <设备>]`。
