@@ -516,14 +516,14 @@ class Store:
             self.push_seq = 0
             self.modem = {
                 "online": True,
-                "operator": "CHINA MOBILE",
+                "operator": "EXAMPLE MOBILE",
                 "rat": "LTE",
                 "signal_bars": 4,
                 "ims_registered": True,
                 "in_call": False,
             }
             # 模块读出来的 SIM 信息和短信存储计数；POST /admin/modem {"unreadable": true} 置成 null
-            self.sim = {"number": "+8613700001111", "operator": "中国移动"}
+            self.sim = {"number": "+8613700001111", "operator": "示例移动"}
             self.sms_storage = {"used": 2, "total": 50}
             self._seed()
 
@@ -719,7 +719,7 @@ class Store:
             self.after(3.0, self._advance, m["id"], "sent", None)
             if to in ("10086", "+8610086"):
                 self.after(5.0, self.inbound_sms, to,
-                           "【中国移动】尊敬的客户，您当前话费余额 38.60 元，套餐内剩余流量 12.3GB。")
+                           "【示例移动】尊敬的客户，您当前话费余额 38.60 元，套餐内剩余流量 12.3GB。")
         return m, True
 
     def _advance(self, mid, status, error):
@@ -1041,9 +1041,9 @@ class Store:
 
         mom, friend, courier = "+8613800138000", "+8613912345678", "+8615600001234"
 
-        sms(mom, "in", "到新加坡那边还习惯吗？", 6 * DAY)
+        sms(mom, "in", "新工作还习惯吗？", 6 * DAY)
         sms(mom, "out", "挺好的，这两天一直下雨，不算热。", 6 * DAY - 5 * MIN)
-        sms(mom, "in", "家里宽带师傅说周三上午来换光猫，我在家等他。你那台小机器要不要先关掉？", 2 * DAY)
+        sms(mom, "in", "周三上午的会改到下午三点了，记得带上周的报表。", 2 * DAY)
         sms(mom, "out", "不用关，换完重新插上电就行。", 2 * DAY - 3 * MIN)
         sms(mom, "in", "好👌", 2 * DAY - 2 * MIN)
 
@@ -1055,9 +1055,9 @@ class Store:
         sms("95588", "in", "【工商银行】验证码 482913，您正在登录手机银行，5分钟内有效。请勿向任何人泄露。", 40 * MIN, read=False)
 
         sms("10086", "in",
-            "【中国移动】尊敬的客户，您好！您本月套餐使用情况如下：国内通用流量已使用5.21GB，剩余14.79GB；"
-            "国内通话已使用36分钟，剩余164分钟；短信已使用12条。以上数据统计截至12月19日24时，可能存在延迟，"
-            "具体以月结账单为准。如需查询更多信息，请登录中国移动APP，或回复“CXLL”查询流量、回复“CXYE”查询余额。"
+            "【示例移动】尊敬的客户，您好！您本月套餐使用情况如下：通用流量已使用5.21GB，剩余14.79GB；"
+            "通话已使用36分钟，剩余164分钟；短信已使用12条。以上数据统计截至12月19日24时，可能存在延迟，"
+            "具体以月结账单为准。如需查询更多信息，请登录示例移动APP，或回复“CXLL”查询流量、回复“CXYE”查询余额。"
             "感谢您的使用，祝您生活愉快！", 1 * DAY)
 
         sms("106575001234567", "in", "【菜鸟驿站】您的包裹已到小区北门驿站，取件码 3-2-1047，请于今日21:00前领取。", 5 * HOUR, read=False)
@@ -1444,10 +1444,10 @@ def admin_modem(h):
         # unreadable=true：模拟模块读不到的字段（null），测 app 的容错；false 恢复默认值
         if "unreadable" in h.body:
             unreadable = bool(h.body["unreadable"])
-            defaults = {"operator": "CHINA MOBILE", "rat": "LTE", "signal_bars": 4}
+            defaults = {"operator": "EXAMPLE MOBILE", "rat": "LTE", "signal_bars": 4}
             for k, v in defaults.items():
                 s.modem[k] = None if unreadable else v
-            s.sim = {"number": None, "operator": None} if unreadable else {"number": "+8613700001111", "operator": "中国移动"}
+            s.sim = {"number": None, "operator": None} if unreadable else {"number": "+8613700001111", "operator": "示例移动"}
             s.sms_storage = {"used": None, "total": None} if unreadable else {"used": 2, "total": 50}
         snap = dict(s.modem)
         s.broadcast("status", {"modem": snap})
@@ -1531,7 +1531,7 @@ def main():
     ap.add_argument("--pair-code", default="mock-pair-code", help="配对码（mock 里可重复使用）")
     ap.add_argument("--sip-host", default="sip.example.com", help="/v1/config 里返回的 SIP 地址")
     ap.add_argument("--sip-port", type=int, default=12840)
-    ap.add_argument("--latency-ms", type=int, default=0, help="给每个 /v1 和 /mock 请求加的延迟，模拟跨境链路")
+    ap.add_argument("--latency-ms", type=int, default=0, help="给每个 /v1 和 /mock 请求加的延迟，模拟高延迟的链路")
     ap.add_argument("--block-emergency", action="store_true",
                     help="拒绝经网关拨紧急号码（去电返回 403 emergency_blocked）；默认不拒绝")
     g = ap.add_argument_group("APNs（四个都给了才真发推送，否则只记录）")

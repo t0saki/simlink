@@ -1,41 +1,65 @@
 # Simlink
 
-把一张插在家里 4G 模块上的国内 SIM 卡，"搬"到人在海外的 iPhone 上：收发这张卡的短信、接打这张卡的电话。
+让 iPhone 远程使用一张插在 4G 模块（Quectel EC20）上的 SIM 卡：收发这张卡的短信、接打这张卡的电话。
+模块接在一台常开的机器上，由网关独占；手机不需要和它在同一个网络里，能连到中转就行。
 
 ```
-iPhone（Simlink app）
+手机（Simlink app）
    │  HTTPS：短信、同步、事件流、配对
-   │  SIP over TLS + SRTP：通话
+   │  WebSocket：通话（控制消息 + G.711 语音，一通电话一条）
+   │  密封模式下全部是手机与网关之间的 Noise 端到端密文（docs/transport.md）
    ▼
-公网入口（反向隧道）
+中转（simlink-edge，有公网地址的主机）：只转发密文，没有任何密钥
+   ▲
+   │  网关主动拨出的长连接，网关这一侧不需要入站端口
+   │
+网关（simlink-gateway，Go）：短信库、通话记录、APNs 推送、通话编排
+   │  AT 口：短信、拨号 / 接听 / 挂断、状态
+   │  PCM 口：通话语音（8 kHz）
    ▼
-家里的服务器：网关小服务 + Asterisk + 4G 模块（插着 SIM 卡）
+4G 模块（插着 SIM 卡）
 ```
+
+没有 SIP、也没有 Asterisk：网关直接用 AT 命令驱动模块，用模块的 USB PCM 口收发通话语音，
+再经通话通道（docs/transport.md 第 6 节）和手机交换 μ-law 帧。开发时网关也可以在局域网上直接提供明文接口，不经中转。
 
 app 只给一个人、一张卡用。界面照着系统自带的"信息"和"电话"做，支持折叠屏 iPhone 的分栏布局。
 
 ## 仓库结构
 
 ```
-docs/api.md               app 与网关之间的接口约定（HTTPS、事件流、推送负载、通话编排）
-mock-gateway/             网关的替身：单个 Python 文件，无依赖，带种子数据和造数据的管理接口
+docs/
+  api.md                  app 与网关之间的业务接口（HTTPS、同步、事件流、推送负载、通话编排）
+  transport.md            线路协议：中转、多路复用、Noise 密封、通话通道、配对链接
+  modem-notes.md          EC20 模块的实测行为（驱动照它写）
+gateway/                  Go 服务端，模块 simlink/gateway（构建、配置、部署见 gateway/README.md）
+  cmd/simlink-gateway     网关：独占模块，提供 docs/api.md 的接口，跑通话，发推送；带模拟模块用于开发
+  cmd/simlink-edge        中转
+  cmd/modemtool           直接操作模块的排障工具
+  internal/               模块驱动（ec20）与模拟模块（sim）、PDU 编解码、存储、业务核心、HTTP 接口、通话、Noise、多路复用、推送
+  e2e/                    端到端测试：真起中转和网关两个进程，用模拟模块跑完整流程
+  deploy/                 systemd、udev、Docker、nginx 的样例
+mock-gateway/             网关的替身：单个 Python 文件，无依赖，带种子数据和造数据的管理接口（没有通话音频）
 scripts/check_l10n.py     检查 app 界面文案是不是都有英文（见"多语言"）
 ios/
   project.yml             XcodeGen 工程描述（.xcodeproj 不入库）
   Config/                 Base.xcconfig、Info.plist、entitlements；个人签名放 Local.xcconfig（不入库）
   Simlink/                app 界面代码
     App/                  启动（AppDelegate）、配对状态、会话（Session）、导航状态、草稿、分栏容器、调试深链
-    Platform/             CallKit 适配器、PushKit 入口、推送 token 上报、通知权限与点按跳转、通话音频会话与录音
+    Platform/             CallKit 适配器、PushKit 入口、推送 token 上报、通知权限与点按跳转、通话音频会话与录音、
+                          通话选路（通话通道 / mock 假信令）
     DesignSystem/         共用组件和格式：头像、验证码胶囊、状态行、时间格式、触感、剪贴板
     Features/             Pairing / Messages / Calls / Settings
   SimlinkNotificationService/  通知服务扩展：解密新短信、未接来电推送的正文，显示联系人姓名、突出验证码（只依赖 SimlinkCore）
-  SimlinkTests/           app 层的单元测试（配对状态机、调试深链开关、横幅判定、CallKit 适配器、token 上报、录音状态机、
+  SimlinkTests/           app 层的单元测试（配对状态机、调试深链开关、横幅判定、CallKit 适配器、token 上报、录音状态机与写入、通话选路、
                           通知服务扩展的入口类、通知上的操作与后台回复、Keychain 访问组）
   SimlinkUITests/         跨功能的界面测试（真实点按）
   Packages/SimlinkKit/    业务逻辑（Swift 包，带单元测试）
-    SimlinkCore           模型、号码分类与格式、网关客户端、配对、事件流、Keychain、验证码识别、推送正文解密与排版
+    SimlinkCore           模型、号码分类与格式、网关客户端、配对、事件流、Noise 密封通道、Keychain、验证码识别、推送正文解密与排版
     SimlinkStore          本地库（GRDB）、同步引擎、发短信与各种写操作
-    SimlinkCalls          通话状态机（CallManager）、接 SIP / CallKit 的接缝、VoIP 推送的处理决策
+    SimlinkCalls          通话状态机（CallManager）、接传输层 / CallKit 的接缝、VoIP 推送的处理决策
+    SimlinkCallTransport  通话通道（GatewayCallTransport）：一通电话一条 WebSocket，断线接回，接音频引擎
+    SimlinkMedia          通话的实时音频：μ-law、抖动缓冲、语音处理音频单元、录音混音与写入
 ```
 
 ## 跑起来（模拟器 + mock）
@@ -77,16 +101,40 @@ curl -X POST http://127.0.0.1:8800/admin/call -d '{"from":"+8613800138000","ring
 curl -X POST http://127.0.0.1:8800/admin/modem -d '{"online":false}'
 ```
 
-测试（同样在仓库根目录执行）：
+## 跑起来（模拟器 + Go 网关，模拟模块）
+
+mock 没有通话音频，也没有密封模式。要在模拟器上走真实的通话通道，用 Go 网关加模拟模块（`modem.kind: "sim"`）：
+需要 Go（版本见 `gateway/go.mod`），配置文件和启动命令照 [gateway/README.md](gateway/README.md) 的"用模拟模块开发"一节，
+里面的样例让网关在 `127.0.0.1:8080` 上提供明文接口，`-dev-admin` 把模拟模块的控制接口也挂上去，形状和 mock 的 `/admin/*` 基本一致。
+开着 `"echo": true` 时，接通后网关把上行音频延迟 1 秒原样送回，模拟器上能听到自己的声音。
+
+网关跑起来以后，构建、安装同上面第 3、4 步，只是配对链接从网关取：
+
+```sh
+xcrun simctl launch "iPhone 18 Pro" "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" \
+  -pairLink "$(curl -s http://127.0.0.1:8080/admin/pair | python3 -c 'import json,sys;print(json.load(sys.stdin)["link"])')"
+```
+
+之前配对过 mock 的，先按上面的说明解除配对。模拟模块的去电按号码尾数走（`…0000` 忙、`…0001` 不接、其余振铃后接通），
+造短信、来电、模块离线的命令也在 gateway/README.md 里。经中转的密封模式要另起 `simlink-edge`，配置见 `gateway/deploy/edge/`。
+
+## 测试
+
+在仓库根目录执行：
 
 ```sh
 # 业务逻辑
 (cd ios/Packages/SimlinkKit && swift test)
+# Go 网关和中转（含 e2e/：真起两个进程，用模拟模块跑配对、短信、去电来电音频；加 -race 见 gateway/README.md）
+(cd gateway && go test ./...)
 # 对着 mock 跑的集成测试（默认跳过；会重置 mock 的数据）。mock 用 --apns-dry-run 起时，推送用例会验发往 APNs 的请求。
 # 别对着配了 APNs、连着真机的 mock 跑：来电用例会给已配对的手机真发 VoIP 推送
 (cd ios/Packages/SimlinkKit && SIMLINK_MOCK_URL=http://127.0.0.1:8800 swift test --filter MockGatewayIntegration)
 # mock 发 APNs 的那部分（不连 Apple）
 python3 -m unittest mock-gateway/test_mock_gateway.py
+# Swift 客户端对着真的 Go 网关和中转联调（模拟模块；脚本自己在空闲端口上起进程，跑完关掉）。
+# 密封和明文两种模式都跑：配对、同步、收发短信、去电、来电、断线接回
+scripts/interop.sh
 # app 单元测试 + 界面测试。界面测试需要 mock 在 8800 端口运行；
 # 别的端口：在命令前加 TEST_RUNNER_SIMLINK_MOCK_URL=http://127.0.0.1:<端口>
 xcodebuild test -project ios/Simlink.xcodeproj -scheme Simlink \
@@ -189,14 +237,30 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
 
 已经做了：
 
+- Go 网关（`simlink-gateway`）：EC20 驱动（AT 口收发短信、长短信重组、拨号 / 接听 / 挂断、按键音、状态轮询，PCM 口收发语音），
+  SQLite 存短信和通话记录，实现 docs/api.md 的接口、同步和事件流，发 APNs 推送；经中转的密封模式（Noise）和局域网明文模式；
+  配对、设备管理、状态查询走本机的管理 socket。另有模拟模块，开发和测试不需要硬件。
+- 中转（`simlink-edge`）：手机和网关都向它连出，它只做多路复用和转发密文，不持有任何密钥（docs/transport.md 第 2、3 节）。
+- 真实的通话路径已经实现：app 的通话通道 ↔ 中转 ↔ 网关 ↔ 模块的 PCM 口。测过的范围是各端的单元测试，
+  以及 `gateway/e2e` 里真起中转和网关进程、用模拟模块（回声模式）跑的去电和来电音频。
 - 配对（扫码或粘贴链接）、解除配对、授权失效后回到配对页。
 - 短信：会话列表、验证码 / 取件码在列表和横幅里一键复制、对话、发送状态与失败重试、草稿（杀掉 app 也不丢）、搜索（点结果定位到那条）、删除（先确认）、新信息（可从通讯录选人）。
 - 电话：最近通话、未接筛选、详情、拨号盘、去电和来电的全屏界面（静音、扬声器、按键音、收起成顶部条）。
   通话开始时把音频会话配成通话用（`playAndRecord` + `voiceChat`，允许蓝牙免提），扬声器按钮真的切换输出，
   在系统通话界面或控制中心切的扬声器也会同步回 app；听筒出声时贴耳熄屏（界面收起时也是），全屏通话界面开着时屏幕常亮。
+- 通话语音：真实网关上通话走通话通道（`GatewayCallTransport`，docs/transport.md 第 6 节），密封配对时整条通道端到端加密；
+  对着 Python mock 时走 mock 的假信令（`SimulatedCallTransport`），没有声音。走哪条由网关自己报的能力决定（见下）。
+  CallKit 模式下接听请求一发出就完成系统的接听动作，系统激活音频和模块接听同时进行；每次向系统报告来电、请求去电之前
+  先同步配好音频会话的类别。模拟器（app 内来电界面）上去电发出、来电接听后 app 自己激活音频会话，引擎同样启动（回环引擎）。
+- 麦克风：配对成功后先问通知、再问麦克风；之前就配对过的在回到前台时补问。被拒时电话列表顶部有提示（带"去设置"），
+  照样能打能接，只是对方听不到；设置页"麦克风"一组看状态。
 - 通话录音：通话界面右上角"录音"按钮，再点暂停，同一通里接着写同一个文件；设置里可以打开"默认录音"（接通即自动录，
-  打开前提醒遵守当地法规）。录音是 `Application Support/Simlink/Recordings/<通话 ID>.m4a`（单声道 AAC，约 32 kbps），
+  打开前提醒遵守当地法规）。录的是通话引擎里双方混好的声音（不是单独开麦克风）。录音是
+  `Application Support/Simlink/Recordings/<通话 ID>.m4a`（8 kHz 单声道 AAC，24 kbps），通话中先写 `<通话 ID>.recording.caf`，
+  挂断后在后台转码；app 在通话中被杀掉的话，下次打开时把留下的 `.caf` 补救成正式录音。一路声音都没有（mock）时不留文件。
   只在本机、不进 iCloud 备份、不上传网关；在通话详情里播放、分享、删除，列表里有录音的通话带波形标记；解除配对时一起删掉。
+- 配对安全提示：配对链接没有网关公钥（`k`，即没有端到端加密）又指向公网时，确认页醒目警告（http 和 https 都算），
+  用户坚持可以继续。设置页只显示网关的主机名（密封模式的根地址路径里有 secret），并显示这次配对是否端到端加密。
 - 不替用户做决定：紧急号码（建议用系统电话）、模块离线、VoLTE 未注册、疑似短信通道号、看起来是固话的短信收件人，
   都只给提示，用户坚持就照做，结果以网关为准。只有物理上做不到的才不提供：没有号码可拨可回的（字母发件人、隐藏号码），
   以及模块同一时刻只能有一通电话。
@@ -220,10 +284,24 @@ Release 包里没有调试深链和 `-pairLink`。Debug 包装到真机上时这
 - 通知：图标角标跟着本地的未读短信 + 没看过的未接来电走，全读完时清掉通知中心里的旧通知；app 在前台且事件流连着时不弹新短信通知
   （app 内有横幅），事件流断着时照常弹。勿扰、专注模式下系统不显示的来电按未接处理（服务端记未接、照常发未接来电通知），不记成拒接。
 
-还没做（下一步）：
+还没做、没验证（下一步）：
 
-- **真实 SIP 栈**：现在通话走 mock 的假信令（`SimulatedCallTransport`），没有声音。接 linphone 或 PJSIP 时实现 `CallTransport` 即可。
-  在那之前，**录音只有本机麦克风一路，录不到对方的声音**；接上后换掉 `AudioCapturing` 的实现（混入对方声音），开关、存储、回放不用动。
-- 真实网关服务端（照 `docs/api.md` 和 mock 的行为实现）。
+- **整条通话路径还没有在真机上、接着真实模块验证过。** 上面说的"已经实现"只经过单元测试和模拟模块；
+  iPhone 上的通话音频（语音处理音频单元、8 kHz 格式、蓝牙路由切换）只编译过，没有在真机上跑过。
+- 模块驱动按 docs/modem-notes.md 的实测记录写，那里"还没测的"一节（来电的上报、忙 / 无人接 / 空号时的结果、接通前的回铃音、长通话等）还没在模块上确认。
+- 部署用的 systemd 单元、udev 规则、`install.sh`、Docker 样例还没有在 Linux 上实际跑过。
+- 界面测试仍然对着 Python mock，走不到密封模式和通话通道。
+
+### 通话走哪条路
+
+`Session` 里的 `CallPathTransport` 按网关自己报告的能力给每通电话选路（`CallPath.resolve`），不靠启动参数，
+真机连 mock、模拟器连真实网关都能对：
+
+- 密封配对（配对链接带 `k`）：一律走通话通道。mock 只有明文模式。
+- 明文配对：看缓存的 `GET /v1/config`。还带着旧的 `sip` 块、又没有 `media` 块的是 mock，走假信令；其余一律走通话通道。
+  配置还没读到时（VoIP 推送冷启动）最多等 1 秒库里的缓存，库里没有就现取一次，都拿不到按通话通道处理。
+
+界面测试对着 mock 跑，配置里有 `sip` 没有 `media`，所以固定走假信令，不碰音频会话；`-skipNotificationPrompt YES`
+同时跳过通知和麦克风的权限请求。
 
 接口细节见 [docs/api.md](docs/api.md)。

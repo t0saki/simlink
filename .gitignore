@@ -13,3 +13,25 @@ ios/Config/Local.xcconfig
 # Python
 __pycache__/
 *.pyc
+# Go 构建产物（gateway/README.md 里的命令）
+gateway/dist/
+/gateway/simlink-gateway
+/gateway/simlink-edge
+/gateway/modemtool
+/gateway/linkprobe
+# 部署时放在 compose 文件旁边的密钥和配置
+secrets.env
+.env
+*.p8
+*.mobileprovision
+# 发布产物、录音、数据库
+*.ipa
+*.xcarchive
+*.wav
+*.pcm
+*.db
+*.db-shm
+*.db-wal
+
+# 对内材料：部署记录、调研原稿、实测录音和日志（含真实域名、地址、号码），不入库
+private/

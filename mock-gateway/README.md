@@ -16,7 +16,7 @@ SIM 网关小服务的替身，给 iOS app 在真实服务端就绪之前对着�
 python3 mock_gateway.py                      # 监听 0.0.0.0:8787
 python3 mock_gateway.py --host 127.0.0.1     # 只给本机模拟器用；有的 Mac 开着防火墙时，监听 0.0.0.0 刚启动的十几秒内连本机会超时
 python3 mock_gateway.py --public-url http://192.168.1.20:8787   # 真机访问时填 Mac 的局域网地址
-python3 mock_gateway.py --latency-ms 300     # 每个 /v1、/mock 请求加 300ms 延迟，模拟跨境链路
+python3 mock_gateway.py --latency-ms 300     # 每个 /v1、/mock 请求加 300ms 延迟，模拟高延迟的链路
 python3 mock_gateway.py --block-emergency    # 拒绝经网关拨紧急号码（默认不拒绝）
 python3 mock_gateway.py --apns-key … --apns-key-id … --apns-team-id … --apns-topic …   # 真发推送，见"真机 + 推送"
 ```
