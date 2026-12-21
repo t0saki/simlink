@@ -1,0 +1,31 @@
+# udev rule: publish the EC20 module's two ports the gateway uses as
+# /dev/ec20/at and /dev/ec20/pcm, by USB interface number (ttyUSB numbers
+# change when the module re-enumerates), and keep ModemManager away.
+#
+#   USB 2c7c:0125, interface 02 = AT port, interface 01 = audio (PCM)
+#
+# The nodes are real character devices made by simlink-ec20-dev (not
+# symlinks), owned by the uid/gid in /etc/default/simlink-ec20, so they also
+# work bind-mounted into an unprivileged container and are replaced in
+# place when the module comes back.
+#
+# Install: /etc/udev/rules.d/99-simlink-ec20.rules and
+# /usr/local/libexec/simlink-ec20-dev, then
+#   udevadm control --reload && udevadm trigger --subsystem-match=tty
+
+SUBSYSTEM!="tty", GOTO="simlink_ec20_end"
+KERNEL!="ttyUSB[0-9]*", GOTO="simlink_ec20_end"
+ACTION=="add", IMPORT{builtin}="usb_id"
+ENV{ID_VENDOR_ID}!="2c7c", GOTO="simlink_ec20_end"
+ENV{ID_MODEL_ID}!="0125", GOTO="simlink_ec20_end"
+
+ENV{ID_MM_DEVICE_IGNORE}="1"
+
+ENV{ID_USB_INTERFACE_NUM}=="02", ENV{SIMLINK_EC20_PORT}="at"
+ENV{ID_USB_INTERFACE_NUM}=="01", ENV{SIMLINK_EC20_PORT}="pcm"
+ENV{SIMLINK_EC20_PORT}=="", GOTO="simlink_ec20_end"
+
+ACTION=="add", RUN+="/usr/local/libexec/simlink-ec20-dev add $env{SIMLINK_EC20_PORT} $major $minor"
+ACTION=="remove", RUN+="/usr/local/libexec/simlink-ec20-dev remove $env{SIMLINK_EC20_PORT} $major $minor"
+
+LABEL="simlink_ec20_end"

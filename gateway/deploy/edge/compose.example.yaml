@@ -1,0 +1,33 @@
+# docker compose example for simlink-edge. Copy next to a config.json (from
+# config.example.json), then: docker compose up -d
+#
+# Two ways to expose it:
+#   - directly: "listen": "tcp:0.0.0.0:8443" in config.json and the port
+#     mapping below (the container has no privilege to bind 443 itself);
+#   - behind an SNI-passthrough proxy on the host: "listen":
+#     "unix:/run/simlink-edge/edge.sock" and the ./run bind mount instead of
+#     the port mapping (see nginx-stream.conf.example).
+
+services:
+  simlink-edge:
+    # Images are built by CI (.github/workflows/images.yml). Replace OWNER
+    # with the GitHub account or organisation that hosts the repository.
+    # ":latest" moves when a version is tagged; ":main" follows the default
+    # branch. Once the package is public, a pull-through mirror's host name
+    # can stand in for ghcr.io.
+    image: ghcr.io/OWNER/simlink-edge:latest
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./config.json:/etc/simlink-edge/config.json:ro
+      - simlink-edge-certs:/var/lib/simlink-edge
+      # - ./run:/run/simlink-edge
+    ports:
+      - "443:8443"
+
+volumes:
+  simlink-edge-certs:

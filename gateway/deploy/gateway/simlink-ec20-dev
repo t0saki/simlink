@@ -1,0 +1,62 @@
+#!/bin/sh
+# simlink-ec20-dev: called by 99-simlink-ec20.rules to publish one port of
+# the module as a character device node:
+#
+#   simlink-ec20-dev add    at|pcm MAJOR MINOR
+#   simlink-ec20-dev remove at|pcm MAJOR MINOR
+#
+# Settings (optional) in /etc/default/simlink-ec20:
+#   EC20_DEV_DIR=/dev/ec20   where the nodes go
+#   EC20_OWNER=simlink       user (name or uid) owning the nodes: the
+#                            gateway's user, or the uid the container runs as
+#                            (65532 for the image in this directory)
+#   EC20_GROUP=simlink       group (name or gid)
+#   EC20_MODE=0660
+#
+# A node is created under a temporary name and renamed into place, so the
+# gateway never sees a half-made one. On removal only a node that still
+# has the removed device's numbers is deleted: after a quick re-enumeration
+# the new node may already be there.
+set -eu
+
+[ -r /etc/default/simlink-ec20 ] && . /etc/default/simlink-ec20
+DIR=${EC20_DEV_DIR:-/dev/ec20}
+OWNER=${EC20_OWNER:-root}
+GROUP=${EC20_GROUP:-root}
+MODE=${EC20_MODE:-0660}
+
+usage() {
+	echo "usage: $0 add|remove at|pcm MAJOR MINOR" >&2
+	exit 2
+}
+
+[ $# -eq 4 ] || usage
+action=$1 name=$2 major=$3 minor=$4
+case $name in at | pcm) ;; *) usage ;; esac
+case $major$minor in *[!0-9]*) usage ;; esac
+node=$DIR/$name
+
+case $action in
+add)
+	mkdir -p "$DIR"
+	chmod 0755 "$DIR"
+	tmp=$DIR/.$name.$$
+	rm -f "$tmp"
+	mknod -m "$MODE" "$tmp" c "$major" "$minor"
+	chown "$OWNER:$GROUP" "$tmp"
+	mv -f "$tmp" "$node"
+	logger -t simlink-ec20 "published $node ($major:$minor)" 2>/dev/null || true
+	;;
+remove)
+	if [ -c "$node" ]; then
+		# stat prints the device numbers in hex.
+		cur=$(stat -c '%t:%T' "$node")
+		want=$(printf '%x:%x' "$major" "$minor")
+		if [ "$cur" = "$want" ]; then
+			rm -f "$node"
+			logger -t simlink-ec20 "removed $node" 2>/dev/null || true
+		fi
+	fi
+	;;
+*) usage ;;
+esac

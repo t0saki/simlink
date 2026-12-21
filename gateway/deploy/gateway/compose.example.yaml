@@ -1,0 +1,48 @@
+# docker compose example for simlink-gateway. Copy next to a config.json
+# (from config.example.json) and a secrets.env (from secrets.env.example,
+# chmod 600), then:
+#
+#   docker compose up -d
+#   docker compose exec simlink-gateway simlink-gateway pair -config /etc/simlink-gateway/config.json
+#
+# Host side first: install 99-simlink-ec20.rules and simlink-ec20-dev with
+# EC20_OWNER=65532 and EC20_GROUP=65532 in /etc/default/simlink-ec20, so
+# /dev/ec20/at and /dev/ec20/pcm exist and belong to the container's user.
+# They are bind-mounted as a directory: when the module re-enumerates the
+# helper replaces the nodes and the running container sees the new ones.
+
+services:
+  simlink-gateway:
+    # Images are built by CI (.github/workflows/images.yml). Replace OWNER
+    # with the GitHub account or organisation that hosts the repository.
+    # ":latest" moves when a version is tagged; ":main" follows the default
+    # branch. Once the package is public, a pull-through mirror's host name
+    # can stand in for ghcr.io.
+    image: ghcr.io/OWNER/simlink-gateway:latest
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    stop_grace_period: 40s
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    env_file: ./secrets.env
+    volumes:
+      - ./config.json:/etc/simlink-gateway/config.json:ro
+      # - ./AuthKey.p8:/etc/simlink-gateway/AuthKey.p8:ro
+      - simlink-data:/var/lib/simlink-gateway
+      - simlink-run:/run/simlink-gateway
+      - /dev/ec20:/dev/ec20
+    # The bind mount carries the nodes; the cgroup must also allow the
+    # USB serial driver's devices (major 188, ttyUSB).
+    device_cgroup_rules:
+      - "c 188:* rw"
+    # Only needed with "lan": {"enabled": true, "listen": "0.0.0.0:8080",
+    # "public_url": "http://<host>:8080"} — plaintext, trusted networks only.
+    # ports:
+    #   - "127.0.0.1:8080:8080"
+
+volumes:
+  simlink-data:
+  simlink-run:

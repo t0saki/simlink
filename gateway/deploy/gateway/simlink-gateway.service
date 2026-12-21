@@ -1,0 +1,74 @@
+# systemd unit for the Simlink gateway (home side). install.sh puts the
+# files in place; see the README in gateway/ for the configuration.
+#
+# Layout:
+#   /usr/local/bin/simlink-gateway             the binary
+#   /etc/simlink-gateway/config.json           configuration (directory root:simlink 0750)
+#   /etc/simlink-gateway/secrets.env           edge URLs, APNs ids (0600, read by systemd)
+#   /etc/simlink-gateway/AuthKey.p8            APNs key (0640 root:simlink)
+#   /var/lib/simlink-gateway/                  database and home key (StateDirectory)
+#   /run/simlink-gateway/admin.sock            admin socket (RuntimeDirectory)
+#   /dev/ec20/at, /dev/ec20/pcm                the module's ports (udev rule + helper)
+#
+# Members of the "simlink" group may use the admin socket:
+#   sudo -u simlink simlink-gateway pair -config /etc/simlink-gateway/config.json
+
+[Unit]
+Description=Simlink gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=simlink
+Group=simlink
+EnvironmentFile=-/etc/simlink-gateway/secrets.env
+ExecStartPre=/usr/local/bin/simlink-gateway run -config /etc/simlink-gateway/config.json -check
+ExecStart=/usr/local/bin/simlink-gateway run -config /etc/simlink-gateway/config.json
+# SIGTERM: the gateway hangs up an active call, closes the module and
+# flushes the database before it exits.
+KillSignal=SIGTERM
+TimeoutStopSec=40s
+Restart=always
+RestartSec=3s
+
+StateDirectory=simlink-gateway
+StateDirectoryMode=0700
+RuntimeDirectory=simlink-gateway
+RuntimeDirectoryMode=0750
+UMask=0077
+
+# Devices: nothing but USB serial ports (the module's /dev/ec20/* nodes).
+DevicePolicy=closed
+DeviceAllow=char-ttyUSB rw
+
+# Hardening.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

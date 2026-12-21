@@ -1,0 +1,11 @@
+# /etc/default/simlink-ec20: owner of the module's device nodes, read by
+# /usr/local/libexec/simlink-ec20-dev (see 99-simlink-ec20.rules).
+#
+# Gateway as a systemd service: the service user.
+EC20_OWNER=simlink
+EC20_GROUP=simlink
+# Gateway in the container of this directory instead (runs as 65532):
+#EC20_OWNER=65532
+#EC20_GROUP=65532
+EC20_MODE=0660
+#EC20_DEV_DIR=/dev/ec20

@@ -1,0 +1,13 @@
+# Keep local build outputs and deployment secrets out of the build context.
+dist/
+/simlink-gateway
+/simlink-edge
+/modemtool
+/linkprobe
+**/secrets.env
+**/.env
+**/*.p8
+**/*.wav
+**/*.db
+**/*.db-shm
+**/*.db-wal

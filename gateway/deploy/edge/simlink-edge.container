@@ -1,0 +1,52 @@
+# Podman Quadlet unit for simlink-edge: the container image run as a systemd
+# service, upgraded by "podman auto-update". An alternative to the plain
+# systemd unit (simlink-edge.service) and to docker compose.
+#
+#   install -m 0644 simlink-edge.container /etc/containers/systemd/
+#   systemctl daemon-reload && systemctl start simlink-edge
+#   systemctl enable --now podman-auto-update.timer
+#
+# Host side: /etc/simlink-edge/config.json, and /var/lib/simlink-edge (the
+# certificate cache) owned by the container's user. Replace OWNER with the
+# account that hosts the repository.
+#
+# As written the edge listens on a unix socket for an SNI-passthrough proxy
+# on the host ("listen": "unix:/run/simlink-edge/edge.sock", "unix_mode":
+# "0660"). The container's group is the proxy's group (33 is www-data on
+# Debian), so the socket it creates is the proxy's to open; leave
+# "unix_group" out of the configuration or give it as a number, since the
+# image has no group names. To listen on 443 directly instead, use
+# "listen": "tcp:0.0.0.0:443" and add AddCapability=NET_BIND_SERVICE.
+
+[Unit]
+Description=Simlink edge relay
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/OWNER/simlink-edge:latest
+ContainerName=simlink-edge
+# "podman auto-update" pulls a newer image for this tag, restarts the
+# service, and goes back to the previous image if the start fails.
+AutoUpdate=registry
+Network=host
+User=65532
+Group=33
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+Volume=/etc/simlink-edge/config.json:/etc/simlink-edge/config.json:ro
+Volume=/var/lib/simlink-edge:/var/lib/simlink-edge
+Volume=/run/simlink-edge:/run/simlink-edge
+
+[Service]
+# The proxy must be able to traverse the directory; the socket's own mode
+# and group restrict who may connect.
+ExecStartPre=/usr/bin/install -d -o 65532 -g 33 -m 0755 /run/simlink-edge
+Restart=always
+RestartSec=2s
+TimeoutStartSec=300s
+TimeoutStopSec=20s
+
+[Install]
+WantedBy=multi-user.target

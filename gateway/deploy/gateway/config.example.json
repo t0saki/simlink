@@ -1,0 +1,30 @@
+{
+  "data_dir": "/var/lib/simlink-gateway",
+  "admin_socket": "/run/simlink-gateway/admin.sock",
+  "admin_socket_mode": "0660",
+
+  "modem": {
+    "kind": "ec20",
+    "at_path": "/dev/ec20/at",
+    "pcm_path": "/dev/ec20/pcm"
+  },
+
+  "edge": {
+    "conns": 2
+  },
+
+  "lan": {
+    "enabled": false
+  },
+
+  "apns": {
+    "key_file": "/etc/simlink-gateway/AuthKey.p8",
+    "bundle_id": "com.example.simlink",
+    "dry_run": false
+  },
+
+  "sms_max_chars": 1000,
+  "block_emergency": false,
+  "log_level": "info",
+  "log_format": "text"
+}

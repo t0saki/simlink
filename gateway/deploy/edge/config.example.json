@@ -1,0 +1,23 @@
+{
+  "listen": "unix:/run/simlink-edge/edge.sock",
+  "unix_mode": "0660",
+  "unix_group": "www-data",
+  "proxy_protocol": true,
+
+  "tls": "autocert",
+  "hostname": "relay.example.com",
+  "cert_cache": "/var/lib/simlink-edge/autocert",
+  "acme_email": "",
+
+  "phone_secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+  "home_secret_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+
+  "rate_per_minute": 600,
+  "max_streams_per_source": 8,
+  "max_body": 1048576,
+  "unary_timeout": "15s",
+  "max_home_conns": 16,
+
+  "log_level": "info",
+  "log_format": "text"
+}

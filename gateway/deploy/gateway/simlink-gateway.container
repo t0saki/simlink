@@ -1,0 +1,65 @@
+# Podman Quadlet unit for simlink-gateway: the container image run as a
+# systemd service, upgraded by "podman auto-update". An alternative to the
+# plain systemd unit (simlink-gateway.service) and to docker compose.
+#
+#   install -m 0644 simlink-gateway.container /etc/containers/systemd/
+#   systemctl daemon-reload && systemctl start simlink-gateway
+#   systemctl enable --now podman-auto-update.timer
+#
+# Quadlet units start at boot through the [Install] section below; they are
+# not "enabled" with systemctl. Pairing and other admin commands run inside
+# the container:
+#
+#   podman exec simlink-gateway simlink-gateway pair -config /etc/simlink-gateway/config.json
+#
+# Host side: /etc/simlink-gateway (config.json, secrets.env, AuthKey.p8) and
+# /var/lib/simlink-gateway as with the systemd unit, the latter owned by the
+# container's user. /dev/ec20/at and /dev/ec20/pcm come from
+# 99-simlink-ec20.rules with EC20_OWNER / EC20_GROUP set to that user.
+# Replace OWNER with the account that hosts the repository.
+
+[Unit]
+Description=Simlink gateway
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/OWNER/simlink-gateway:latest
+ContainerName=simlink-gateway
+# "podman auto-update" pulls a newer image for this tag, restarts the
+# service, and goes back to the previous image if the start fails.
+AutoUpdate=registry
+# The gateway only dials out; the host's network saves a NAT hop for audio.
+Network=host
+User=65532
+Group=65532
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+# Read by podman as root: the file can stay 0600 root.
+EnvironmentFile=/etc/simlink-gateway/secrets.env
+Volume=/etc/simlink-gateway/config.json:/etc/simlink-gateway/config.json:ro
+Volume=/etc/simlink-gateway/AuthKey.p8:/etc/simlink-gateway/AuthKey.p8:ro
+Volume=/var/lib/simlink-gateway:/var/lib/simlink-gateway
+Volume=/run/simlink-gateway:/run/simlink-gateway
+# The directory, not the nodes: when the module re-enumerates, the helper
+# replaces the nodes and the running container sees the new ones. "dev"
+# keeps podman from mounting it nodev.
+Volume=/dev/ec20:/dev/ec20:dev
+# USB serial ports (major 188). Remove this line when podman itself runs
+# inside an unprivileged container: device rules cannot be set from a user
+# namespace, and the outer container's own rule already decides.
+PodmanArgs=--device-cgroup-rule "c 188:* rw"
+# SIGTERM makes the gateway hang up an active call, close the module and
+# flush the database; give it time.
+PodmanArgs=--stop-timeout=40
+
+[Service]
+ExecStartPre=/usr/bin/install -d -o 65532 -g 65532 -m 0750 /run/simlink-gateway
+Restart=always
+RestartSec=3s
+TimeoutStartSec=300s
+TimeoutStopSec=60s
+
+[Install]
+WantedBy=multi-user.target
