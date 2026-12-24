@@ -25,6 +25,16 @@
 
 app 只给一个人、一张卡用。界面照着系统自带的"信息"和"电话"做，支持折叠屏 iPhone 的分栏布局。
 
+![折叠屏展开时的短信界面：左边会话列表，右边对话](docs/images/messages-split.png)
+
+<p>
+  <img src="docs/images/incoming-call.png" width="32%" alt="锁屏时的系统来电界面">
+  <img src="docs/images/in-call.png" width="32%" alt="app 里通话中的界面">
+  <img src="docs/images/settings.png" width="32%" alt="设置页里的模块状态">
+</p>
+
+截图里的短信、号码和运营商名都是 mock 网关的种子数据。
+
 ## 仓库结构
 
 ```
@@ -33,6 +43,7 @@ docs/
   transport.md            线路协议：中转、多路复用、Noise 密封、通话通道、配对链接
   modem-notes.md          EC20 模块的实测行为（驱动照它写）
   release.md              发版：容器镜像的标签、未签名的 IPA 怎么来、怎么重签
+  images/                 README 里的截图
 gateway/                  Go 服务端，模块 simlink/gateway（构建、配置、部署见 gateway/README.md）
   cmd/simlink-gateway     网关：独占模块，提供 docs/api.md 的接口，跑通话，发推送；带模拟模块用于开发
   cmd/simlink-edge        中转
